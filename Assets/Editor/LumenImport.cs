@@ -26,7 +26,7 @@ public static class LumenImport
     [Serializable] class MeshJ { public string name; public int vertices, indices, indexOffset; public Attr[] attrs; public Group[] groups; }
     [Serializable] class Val { public string name; public float[] v; }
     [Serializable] class Tex { public string name, id; }
-    [Serializable] class MatJ { public string name, key, wind, leaf; public Val[] values; public Tex[] textures; public float cut, rough, metal; public float[] color, emissive; public bool transparent, additive; }
+    [Serializable] class MatJ { public string name, key, wind, leaf, frag; public bool basic; public Val[] values; public Tex[] textures; public float cut, rough, metal; public float[] color, emissive; public bool transparent, additive; }
     [Serializable] class NodeJ { public string name; public int mesh, instances, instanceOffset; public int[] materials; public float[] matrix, reach; public bool cast; }
     [Serializable] class BoneJ { public string name; public int parent; }
     [Serializable] class MuzzleJ { public string bone; public float[] pos; }
@@ -41,14 +41,15 @@ public static class LumenImport
     [Serializable] class MoverJ { public int index; public float period; public float[] track; }
     [Serializable] class BloomJ { public float strength, radius, threshold; }
     [Serializable] class GradeJ { public float saturation, contrast, vignette; }
-    [Serializable] class SkyJ { public float clouds, stars, aurora; }
+    [Serializable] class SkyJ { public float clouds, stars, aurora, sunSize; }
     [Serializable] class EnvJ { public float[] sunDir; public float sunIntensity, hemiIntensity, envIntensity, fogDensity, exposure; public BloomJ bloom; public GradeJ grade; public SkyJ sky; public string ambient; }
     [Serializable] class LampJ { public float[] color, ground; public float intensity; }
     [Serializable] class SkyValues { public LampJ light_DirectionalLight, light_HemisphereLight; public float[] uTop, uHorizon, uBottom, uSunCol, uCloudCol, uFogCol, uRidgeCol, uFogSun, uFogH; }
     [Serializable] class LevelJ { public string name, subtitle; public ColJ[] colliders; public ClimbJ[] climbs; public SpotJ spawn, merchant; public BoundsJ bounds; public float killY; public SpotJ[] spawns, checkpoints, chests, potions, path; public BossJ boss; public LightJ[] lights; public string music, summit; public MoverJ[] movers; public EnvJ env; public Flat[] flatLoot; }
+    [Serializable] class NestJ { public float[] pos; public float r; public int from, n; public bool still; } [Serializable] class NestsJ { public NestJ[] nests; }
     [Serializable] class Flat { public float[] v; }
     [Serializable] class RockJ { public float[] pos; public float yaw; }
-    [Serializable] class PropsJ { public string kind, name, ask, end, things, color; public int climb; public float time; public float[] source; public int[] prey; public float[] hermit, hermitHere; public Flat[] flatMarks; public RockJ[] rocks; }
+    [Serializable] class PropsJ { public string kind, name, ask, end, things, color; public int climb, count; public float time, radius; public float[] source; public int[] prey; public float[] hermit, hermitHere; public Flat[] flatMarks; public RockJ[] rocks; }
 
     static byte[] bin; static BundleJ B; static string set; static Mesh[] meshes; static Material[] mats;
     static Vector3 V(float[] a) => new(a[0], a[1], a[2]);
@@ -59,10 +60,10 @@ public static class LumenImport
 
     /** Only the scene, lights and look, from what Run already imported. */
     [MenuItem("Lumen/Rebuild scene")] public static void Rebuild() { Pipeline(); foreach (int w in Worlds()) Scene(w, AssetDatabase.LoadAssetAtPath<LevelData>($"{Out}/Level{w}.asset")); Scenes(); AssetDatabase.SaveAssets(); Debug.Log("LUMEN REBUILD DONE"); }
-    static readonly string[] SceneNames = { "VerdantHollow", "Frostspire", "CinderCitadel" };
+    static readonly string[] SceneNames = { "VerdantHollow", "Frostspire", "CinderCitadel", "SunkenNecropolis", "ShatteredFirmament", "SilkenAbyss", "VermilionVale", "GorgonGardens", "DrownedAthenaeum", "Worldcrown" };
     static string Tag(int w) => w > 1 ? w.ToString() : "";
-    /** The worlds to work on: all, or those named on the command line, as in "-worlds 23". */
-    static int[] Worlds() { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-worlds"); return i < 0 ? new[] { 1, 2, 3 } : a[i + 1].Select(c => c - '0').ToArray(); }
+    /** The worlds to work on: all, or those named on the command line, as in "-worlds 2-3". */
+    static int[] Worlds() { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-worlds"); return i < 0 ? Enumerable.Range(1, 10).ToArray() : a[i + 1].Split('-').Select(int.Parse).ToArray(); }
     static void Scenes() => EditorBuildSettings.scenes = SceneNames.Select(n => $"Assets/Scenes/{n}.unity").Where(File.Exists).Select(f => new EditorBuildSettingsScene(f, true)).ToArray();
     [MenuItem("Lumen/Import")] public static void Run()
     {
@@ -70,7 +71,7 @@ public static class LumenImport
         Scenes(); AssetDatabase.SaveAssets(); Debug.Log("LUMEN IMPORT DONE");
     }
 
-    static readonly string[][] Rigs = { new[] { "hero", "foe-goblin", "foe-archer", "foe-brute", "foe-mossking", "foe-mimic" }, new[] { "foe-wolf", "foe-wraith", "foe-frostguard", "foe-jotunn" }, new[] { "foe-imp", "foe-hellhound", "foe-emberknight", "foe-warlord" } };
+    static readonly string[][] Rigs = { new[] { "hero", "foe-goblin", "foe-archer", "foe-brute", "foe-mossking", "foe-mimic" }, new[] { "foe-wolf", "foe-wraith", "foe-frostguard", "foe-jotunn" }, new[] { "foe-imp", "foe-hellhound", "foe-emberknight", "foe-warlord" }, new[] { "foe-scarab", "foe-acolyte", "foe-jackal", "foe-scorpion" }, new[] { "foe-voidling", "foe-stalker", "foe-riftknight", "foe-nyxar" }, new[] { "foe-spiderling", "foe-hornet", "foe-mantis", "foe-broodmother" }, new[] { "foe-fox", "foe-twintail", "foe-foxwisp", "foe-foxblade", "foe-kitsune" }, new[] { "foe-viper", "foe-gorgon", "foe-sentinel", "foe-medusa" }, new[] { "foe-apprentice", "foe-tome", "foe-golem", "foe-archmage" }, new[] { "foe-dragon", "foe-hydra", "foe-unbound" } };
     /** Effects, sounds and the interface's panel: the parts that do not touch the scene. */
     [MenuItem("Lumen/Import effects and sounds")] public static void Effects()
     {
@@ -114,6 +115,7 @@ public static class LumenImport
             {
                 case "color": for (int i = 0; i < n; i++) colors[i] = new Color(f[i * a.size], f[i * a.size + 1], f[i * a.size + 2], 1); break;
                 case "uv": m.SetUVs(0, V4(f, a.size).Select(v => (Vector2)v).ToArray()); break;
+                case "aK": m.SetUVs(1, V4(f, a.size)); break;
                 case "aM": case "aMat": case "aFoam": case "aMask": case "aFx": m.SetUVs(1, V4(f, a.size)); break;
                 case "aF": case "aFlow": case "aSpeed": case "aGlow": One(f, a.size, 0); break; case "aSway": One(f, 1, 1); break; case "aDepth": One(f, 1, 2); break;
                 case "aN": m.SetUVs(2, V4(f, a.size)); break;
@@ -131,6 +133,10 @@ public static class LumenImport
     static Matrix4x4 M(float[] f, int o) { var m = new Matrix4x4(); for (int k = 0; k < 16; k++) m[k] = f[o + k]; return m; }
     static Matrix4x4[] Binds() => B.rig.bones.Select((_, i) => M(B.rig.bind, i * 16)).ToArray();
 
+    /** Worlds 4 to 10 were all built with one kit, so one set of rules reads them. */
+    static bool Own(string set) => (set.StartsWith("level") || set.StartsWith("props")) && int.TryParse(set[5..], out int w) && w > 3;
+    static float Num(string s) => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture);
+    static string Sheet(string f) => f.Contains("uOpen") ? "_HORROR" : f.Contains("vS<0.") ? "_WORM" : f.Contains("uSlice") ? "_STRUM" : f.Contains("uK") ? "_HOLE" : f.Contains("vU.y*2.5+uT*1.9") ? "_SAND" : f.Contains("vU.y*2.2-uT*1.8") ? "_FLAME" : f.Contains("*22.; float r") ? "_NEBULA" : f.Contains("r-.43") ? "_DARKSUN" : f.Contains("a=vU.x*6.2832") ? "_SHAFT" : f.Contains("*110.") ? "_MAGMA" : f.Contains("float eye=") ? "_STORM" : "_WATER";
     static Material MaterialOf(MatJ j, int id)
     {
         string key = j.key ?? "", name = j.name ?? "", sh = "Simple", kw = null; bool l1p = key.StartsWith("l1p");
@@ -140,6 +146,7 @@ public static class LumenImport
         if (key.StartsWith("ember-solid") && set != "foe-mimic") { sh = "Ember"; kw = key.EndsWith("w") ? "_WING" : null; } string glow = null;
         if (set == "level2") { if (key.StartsWith("l2ice")) { sh = "Ice"; kw = key.StartsWith("l2icetrue") ? "_LAKE" : key.EndsWith("true") ? "_CAVE" : null; } else if (key == "l2crystal") { sh = "Ice"; kw = "_CRYSTAL"; } else if (key == "l2banner") { sh = "Cut"; kw = "_BANNER"; } else if (key == "l2pine") sh = "Cut"; else if (key == "custom") glow = name.StartsWith("mist") ? "_KIND_SHEET" : "_KIND_TORCH"; }
         if (set == "level3") { if (key == "plain") { sh = "Cut"; kw = "_DRAPE"; } else if (key == "custom" && !j.transparent) { sh = "Lava"; kw = name switch { "part1" => "_FALL", "part11" => "_GLASS", "part21" => "_CONE", _ => null }; } else if (key == "custom") glow = name switch { "sparks" => "_KIND_SPARK", "part15" => "_KIND_FIRE", "part16" => "_KIND_HALO", _ => "_KIND_SMOKE" }; else if (j.additive) { sh = "Glow"; glow = "_KIND_RUNE"; } }
+        bool own = Own(set); if (own && !key.StartsWith("lumen-tx")) { sh = key == "custom" ? "Sheet" : j.cut > 0 ? "Cut" : "Simple"; if (key == "custom") kw = Sheet(j.frag); if (kw == "_HORROR" || kw == "_WORM") sh = "Horror"; }
         if (set.StartsWith("foe-") && key == "custom") glow = "_KIND_BLAZE"; Color Raw(float[] v) => new(v[0], v[1], v[2], 1);
         var m = new Material(Shader.Find("Lumen/" + sh)) { name = $"{name.Replace(':', '_')}_{id}" }; if (kw != null) m.EnableKeyword(kw);
         float[] Get(string n) => j.values.FirstOrDefault(v => v.name == n)?.v; Color C(float[] v) => new Color(v[0], v[1], v[2], 1).gamma; Vector4 V4(string n) { var v = Get(n); return new Vector4(v[0], v[1], v[2], v[3]); }
@@ -149,14 +156,18 @@ public static class LumenImport
         switch (sh)
         {
             case "World": foreach (var n in new[] { "txA0", "txA1", "txA2", "txN0", "txN1", "txN2" }) Tx(n, n); m.SetVector("_TxScale", V4("txScale")); m.SetVector("_TxK", V4("txK")); m.SetVector("_TxK2", V4("txK2"));
-                if (key.Contains("|heat")) { var h = key[(key.IndexOf("|heat") + 5)..]; m.EnableKeyword("_HEAT"); m.SetVector("_Heat", new Vector4(h[0] - '0', float.Parse(h[1..], System.Globalization.CultureInfo.InvariantCulture), j.metal, j.rough)); } else if (set is "level2" or "props2" or "props3") m.SetVector("_Heat", new Vector4(0, 1, j.metal * .8f, j.rough)); break;
+                if (key.Contains("|heat")) { var h = key[(key.IndexOf("|heat") + 5)..]; m.EnableKeyword("_HEAT"); m.SetVector("_Heat", new Vector4(h[0] - '0', float.Parse(h[1..], System.Globalization.CultureInfo.InvariantCulture), j.metal, j.rough)); } else if (own || set is "level2" or "props2" or "props3") m.SetVector("_Heat", new Vector4(0, 1, j.metal * .8f, j.rough)); break;
             case "Ice": Tx("_Ice", "uIce"); m.SetFloat("_Glow", key.Contains("0.24") ? .24f : .05f); break;
             case "Cut": Tx("_MainTex", "map"); m.SetFloat("_Cutoff", j.cut); m.SetFloat("_Rough", j.rough); if (kw == "_BANNER") m.SetColor("_Lift", new Color(.35f, .2f, .18f)); break;
+            case "Sheet":
+                { bool add = j.additive; m.SetColor("_Col", Raw(Get("uCol") ?? new float[3])); m.SetFloat("_Src", (float)BlendMode.SrcAlpha); m.SetFloat("_Dst", (float)(add ? BlendMode.One : BlendMode.OneMinusSrcAlpha)); var g = System.Text.RegularExpressions.Regex.Match(j.frag, @"mix\(vec3\(([\d.]+),([\d.]+),([\d.]+)\)"); if (kw == "_FLAME" && g.Success) m.SetColor("_Edge", new Color(Num(g.Groups[1].Value), Num(g.Groups[2].Value), Num(g.Groups[3].Value)));
+                  g = System.Text.RegularExpressions.Regex.Match(j.frag, @"p=vU\*vec2\(([\d.]+),([\d.]+)\)"); if (kw == "_WATER") { m.SetVector("_Size", new Vector4(Num(g.Groups[1].Value), Num(g.Groups[2].Value))); m.SetFloat("_Glint", Num(System.Text.RegularExpressions.Regex.Match(j.frag, @"smoothstep\(\.6,\.95,b\)\*([\d.]+)").Groups[1].Value)); } m.renderQueue = add ? 3000 : 2900; break; }
             case "Lava": m.SetVector("_Cone", new Vector4(250, 285, -400)); break;
             case "Frost": Tx("_MainTex", "tA"); Tx("_BumpMap", "tN"); Tx("_RoughMap", "tR"); Tx("_Fur", "map"); foreach (var k in key[6..].Split(',')) if (k != "TRI") m.EnableKeyword("_" + k); m.SetVector("_K", V4("uK")); m.SetVector("_F", V4("uF")); m.SetColor("_GlowCol", Raw(Get("uGlow"))); m.SetColor("_RimCol", Raw(Get("uRim"))); m.SetFloat("_Scale", Get("uDS")[0]); m.SetFloat("_RoughK", j.rough); m.SetFloat("_MetalK", j.metal); break;
             case "Ember": Tx("_MainTex", "uMap"); Tx("_BumpMap", "uNrm"); Tx("_Crack", "uCrk"); m.SetFloat("_Scl", Get("uScl")[0]); m.SetFloat("_Cs", Get("uCs")[0]); m.SetFloat("_Wind", Get("uWind")[0]); m.SetColor("_Hot", Raw(Get("uHot"))); m.SetColor("_Hot2", Raw(Get("uHot2"))); break;
             case "Glow" when glow != null: { bool over = glow is "_KIND_SHEET" or "_KIND_SMOKE"; m.EnableKeyword(glow); m.SetFloat("_Kind", Array.IndexOf(new[] { "_KIND_MIST", "_KIND_SHAFT", "_KIND_FLAME", "_KIND_SHEET", "_KIND_TORCH", "_KIND_FIRE", "_KIND_HALO", "_KIND_RUNE", "_KIND_SPARK", "_KIND_SMOKE", "_KIND_BLAZE" }, glow)); m.SetFloat("_Src", (float)(over ? BlendMode.SrcAlpha : BlendMode.One)); m.SetFloat("_Dst", (float)(over || glow == "_KIND_BLAZE" ? BlendMode.OneMinusSrcAlpha : BlendMode.One)); Tx("_MainTex", "map"); if (glow == "_KIND_RUNE") m.SetColor("_Tint", Raw(j.color) * (name is "mover" or "part19" ? 1.33f : name == "part18" ? 1.33f : 1.1f)); if (glow == "_KIND_SMOKE") m.renderQueue = 2900; if (glow == "_KIND_BLAZE") { m.SetColor("_Hot", Raw(Get("uHot"))); m.SetColor("_Hot2", Raw(Get("uHot2"))); } break; }
             case "Water": m.SetFloat("_Lake", key.EndsWith("true") ? 1 : 0); break;
+            case "Simple" when own: m.SetFloat("_Rough", j.rough); m.SetFloat("_Metal", j.metal); if (j.basic) m.SetVector("_Own", new Vector4(j.color[0], j.color[1], j.color[2], name is "glyph" or "fox" or "rune" or "vein" or "eye" or "glow" ? .22f : 0)); break;
             case "Simple": if (set == "level3") { m.SetColor("_Color", Color.black); m.SetColor("_Emission", Raw(j.color)); } m.SetFloat("_Rough", j.rough); m.SetFloat("_Metal", j.metal); if (name.EndsWith("_glow") || name.EndsWith("lamp") || name == "petal") m.SetFloat("_Glow", j.color[0]); break;
             case "Glow": bool shaft = name == "part87", mist = name == "mist"; m.SetFloat("_Kind", mist ? 0 : shaft ? 1 : 2); m.EnableKeyword(mist ? "_KIND_MIST" : shaft ? "_KIND_SHAFT" : "_KIND_FLAME"); m.SetFloat("_Src", (float)(mist ? BlendMode.SrcAlpha : BlendMode.One)); m.SetFloat("_Dst", (float)(mist ? BlendMode.OneMinusSrcAlpha : BlendMode.One)); break;
             case "Foliage":
@@ -178,11 +189,12 @@ public static class LumenImport
         LevelData.Spot S(SpotJ s) => new() { pos = V(s.pos), yaw = s.yaw * Mathf.Rad2Deg, radius = s.radius, tier = s.tier };
         d.title = j.name; d.subtitle = j.subtitle; d.solids = j.colliders.Select(c => new LevelData.Solid { box = c.type == "box", center = V(c.center), half = c.type == "box" ? new Vector3(Mathf.Abs(c.half[0]), c.half[1], c.half[2]) : new Vector3(c.radius, c.halfH, c.radius), radius = c.radius, yaw = c.yaw, surface = c.surface }).ToArray();
         d.climbs = j.climbs.Select(c => new LevelData.Climb { center = V(c.center), normal = V(c.normal), width = c.width, height = c.height }).ToArray(); d.spawns = j.spawns.Select(s => new LevelData.Spawn { type = s.type, pos = V(s.pos), level = s.level, patrol = s.patrol }).ToArray();
-        d.start = S(j.spawn); d.merchant = S(j.merchant); d.chests = j.chests.Select(S).ToArray(); d.checkpoints = j.checkpoints.Select(S).ToArray(); d.potions = j.potions.Select(s => V(s.pos)).ToArray(); d.path = j.path.Select(s => V(s.pos)).ToArray(); d.loot = j.flatLoot.Select(f => new Vector3(-f.v[0], f.v[1], f.v[2])).ToArray();
+        d.start = S(j.spawn); d.merchant = S(j.merchant); d.chests = j.chests.Select(S).ToArray(); d.checkpoints = j.checkpoints.Select(S).ToArray(); d.potions = j.potions.Select(s => V(s.pos)).ToArray(); d.path = j.path.Select(s => V(s.pos)).ToArray(); d.loot = (j.flatLoot ?? new Flat[0]).Select(f => new Vector3(-f.v[0], f.v[1], f.v[2])).ToArray();
         d.bounds = new Vector4(j.bounds.minX, j.bounds.maxX, j.bounds.minZ, j.bounds.maxZ); d.killY = j.killY; d.bossType = j.boss.type; d.bossPos = V(j.boss.pos); d.bossLevel = j.boss.level; d.bossTrigger = V(j.boss.trigger.center); d.triggerRadius = j.boss.trigger.radius; d.arena = V(j.boss.arena.center); d.arenaRadius = j.boss.arena.radius;
         d.hermit = V(p.hermit); d.hermitNear = V(p.hermitHere); d.petals = (p.flatMarks ?? new Flat[0]).Select(f => V(f.v)).ToArray(); d.rocks = p.rocks.Select(r => V(r.pos)).ToArray(); d.rockYaws = p.rocks.Select(r => r.yaw * Mathf.Rad2Deg).ToArray(); 
         d.music = j.music; if (!string.IsNullOrEmpty(j.summit)) d.summit = j.summit; d.movers = (j.movers ?? new MoverJ[0]).Select(m => new LevelData.Mover { solid = m.index, period = m.period, track = Enumerable.Range(0, m.track.Length / 3).Select(i => new Vector3(m.track[i * 3], m.track[i * 3 + 1], m.track[i * 3 + 2])).ToArray() }).ToArray();
-        ColorUtility.TryParseHtmlString(string.IsNullOrEmpty(p.color) ? "#b8ff9a" : p.color, out var light); d.task = w == 1 ? new LevelData.Task { ask = "The roots have closed the wall on the way up, and they only listen to flowers. Four moonpetals bloom in this hollow. Pick them as you go. I will wait by the wall.", end = "Ah, they still smell of moonlight. Up you go, and mind the king. He was a kinder man once.", light = light.linear } : new LevelData.Task { kind = p.kind, name = p.name, ask = p.ask, end = p.end, things = p.things, light = light.linear, climb = p.climb, time = p.time, source = p.source is { Length: 3 } ? V(p.source) : default, prey = p.prey };
+        ColorUtility.TryParseHtmlString(string.IsNullOrEmpty(p.color) ? "#b8ff9a" : p.color, out var light); d.task = w == 1 ? new LevelData.Task { ask = "The roots have closed the wall on the way up, and they only listen to flowers. Four moonpetals bloom in this hollow. Pick them as you go. I will wait by the wall.", end = "Ah, they still smell of moonlight. Up you go, and mind the king. He was a kinder man once.", light = light.linear } : new LevelData.Task { kind = p.kind, name = p.name, ask = p.ask, end = p.end, things = p.things, light = light.linear, climb = p.climb, time = p.time, count = p.count, radius = p.radius, source = p.source is { Length: 3 } ? V(p.source) : default, prey = p.prey };
+        if (w == 6) { var nests = JsonUtility.FromJson<NestsJ>(Fix(File.ReadAllText($"{In}level-data6.json"))).nests; Load("level6"); var eggs = B.nodes.First(n => n.name == "part3"); var at = F(eggs.instanceOffset, eggs.instances * 20); d.nests = nests.Select(n => new LevelData.Nest { pos = V(n.pos), radius = n.r, still = n.still, eggs = Enumerable.Range(n.from, n.n).Select(i => { var m = M(at, i * 20); float r = m.lossyScale.x / .7f; var p = m.GetPosition(); return new Vector4(p.x, p.y - r * .7f, p.z, r); }).ToArray() }).ToArray(); }
         return Asset(d, $"Level{w}.asset");
     }
 
@@ -216,13 +228,14 @@ public static class LumenImport
     static readonly HashSet<string> Grass = new() { "part13", "part14" };
     static void Scene(int w, LevelData level)
     {
-        Load("level" + Tag(w)); var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); var world = new GameObject("World"); var field = new GameObject("Trees, grass and stones"); field.transform.SetParent(world.transform); var movers = new GameObject("Movers"); movers.transform.SetParent(world.transform); if (level.movers.Length > 0) movers.transform.position = level.movers[0].track[0]; Mesh low = w == 2 ? meshes[B.nodes.First(n => n.name == "part33").mesh] : null; var kinds = new List<InstanceField.Kind>(); InstanceField.Kind last = null; int num = 0;
+        Load("level" + Tag(w)); var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); var world = new GameObject("World"); var field = new GameObject("Trees, grass and stones"); field.transform.SetParent(world.transform); var movers = new GameObject("Movers"); movers.transform.SetParent(world.transform); var scenery = w > 3 ? world.AddComponent<Scenery>() : null; if (level.movers.Length > 0) movers.transform.position = level.movers[0].track[0]; Mesh low = w == 2 ? meshes[B.nodes.First(n => n.name == "part33").mesh] : null; var kinds = new List<InstanceField.Kind>(); InstanceField.Kind last = null; int num = 0;
         foreach (var n in B.nodes)
         {
-            var mm = n.materials.Select(i => mats[i]).ToArray();
+            var mm = n.materials.Select(i => mats[i]).ToArray(); if (w == 6 && n.instances > 0) continue; // the nests, which the game builds itself
+            if (w == 9 && n.instances > 0) { scenery.page = meshes[n.mesh]; scenery.pageMat = mm[0]; continue; }
             if (n.instances == 0)
             {
-                var g = new GameObject(n.name); g.transform.SetParent(world.transform); var x = M(n.matrix, 0); g.transform.SetPositionAndRotation(x.GetPosition(), x.rotation); g.transform.localScale = x.lossyScale; if (n.name == "mover") g.transform.SetParent(movers.transform, true); g.AddComponent<MeshFilter>().sharedMesh = meshes[n.mesh]; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterials = meshes[n.mesh].subMeshCount > mm.Length ? Enumerable.Repeat(mm[0], meshes[n.mesh].subMeshCount).ToArray() : mm; r.shadowCastingMode = n.cast ? ShadowCastingMode.On : ShadowCastingMode.Off; g.isStatic = n.name != "mover" && !mm[0].shader.name.EndsWith("Glow"); continue;
+                var g = new GameObject(n.name); g.transform.SetParent(world.transform); var x = M(n.matrix, 0); g.transform.SetPositionAndRotation(x.GetPosition(), x.rotation); g.transform.localScale = x.lossyScale; if (n.name == "mover") g.transform.SetParent(movers.transform, true); g.AddComponent<MeshFilter>().sharedMesh = meshes[n.mesh]; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterials = meshes[n.mesh].subMeshCount > mm.Length ? Enumerable.Repeat(mm[0], meshes[n.mesh].subMeshCount).ToArray() : mm; r.shadowCastingMode = n.cast ? ShadowCastingMode.On : ShadowCastingMode.Off; g.isStatic = n.name != "mover" && !mm[0].shader.name.EndsWith("Glow") && !(w > 3 && mm[0].shader.name is "Lumen/Sheet" or "Lumen/Horror"); if (w > 3) scenery.Place(g, mm[0]); continue;
             }
             if (n.name.EndsWith("_mid")) { last.mid = meshes[n.mesh]; continue; }
             foreach (var m in mm) { m.EnableKeyword("_INSTANCED"); EditorUtility.SetDirty(m); }
@@ -239,7 +252,7 @@ public static class LumenImport
         else
         {
             var k = JsonUtility.FromJson<SkyValues>(File.ReadAllText($"{In}sky{w}.json")); Color L(float[] v) => new(v[0], v[1], v[2], 1); var d = k.light_DirectionalLight; var h = k.light_HemisphereLight; sun.color = L(d.color).gamma; sun.intensity = d.intensity / Mathf.PI; st.fog = L(k.uFogCol); st.sunGlow = L(k.uSunCol); st.skyTop = L(k.uTop); st.skyHorizon = L(k.uHorizon); st.skyBottom = L(k.uBottom); st.cloud = L(k.uCloudCol); st.ridge = L(k.uRidgeCol); st.hemiSky = L(h.color); st.hemiGround = L(h.ground); st.hemi = h.intensity * 1.5f;
-            st.heightFog = new Vector4(k.uFogH[0], k.uFogH[1], k.uFogH[2], k.uFogH[3]); st.scatter = k.uFogSun[3]; st.fogDensity = e.fogDensity; st.env = e.envIntensity; st.clouds = e.sky.clouds; st.stars = e.sky.stars; st.aurora = e.sky.aurora; st.sunSize = w == 2 ? 1.7f : 1.3f; st.rays = w == 2 ? .15f : .5f;
+            st.heightFog = new Vector4(k.uFogH[0], k.uFogH[1], k.uFogH[2], k.uFogH[3]); st.scatter = k.uFogSun[3]; st.fogDensity = e.fogDensity; st.env = e.envIntensity; st.clouds = e.sky.clouds; st.stars = e.sky.stars; st.aurora = e.sky.aurora; st.sunSize = w > 3 ? e.sky.sunSize : w == 2 ? 1.7f : 1.3f; if (w is 5 or 6 or 8 or 9 or 10) st.ridges = 0; st.rays = w == 2 ? .15f : .5f;
             Texture2D T(string n) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{Out}/Textures/{n}.png"); st.ice = w == 2 ? T("w2_part26_uIce.linear.repeat") : null; if (w == 3) { st.heatNoise = T("terrain_basalt_basalt_dirt_uNoiseH.linear.repeat"); st.lavaMap = T("terrain_basalt_basalt_dirt_uLavaMap.linear.clamp"); }
         }
         st.sky = Asset(sky, $"Materials/Sky{Tag(w)}.mat"); var bake = new Material(Shader.Find("Lumen/SkyBake")); bake.CopyPropertiesFromMaterial(sky); st.bake = Asset(bake, $"Materials/SkyBake{Tag(w)}.mat"); st.glow = lj.lights.Select(l => w == 1 ? 4.5f : l.intensity / Mathf.PI * .5f).ToArray();

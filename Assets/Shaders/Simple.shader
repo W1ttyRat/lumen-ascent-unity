@@ -3,7 +3,7 @@ Shader "Lumen/Simple"
 {
     Properties
     {
-        _Color("Color", Color) = (1,1,1,1) [HDR] _Emission("Emission", Color) = (0,0,0,0) _Glow("Glow from colour", Float) = 0 _Rough("Roughness", Float) = 0.8 _Metal("Metalness", Float) = 0
+        _Color("Color", Color) = (1,1,1,1) [HDR] _Emission("Emission", Color) = (0,0,0,0) _Glow("Glow from colour", Float) = 0 _Rough("Roughness", Float) = 0.8 _Metal("Metalness", Float) = 0 _Own("Light of its own, w: how much it breathes", Vector) = (0,0,0,0)
     }
     SubShader
     {
@@ -26,11 +26,11 @@ Shader "Lumen/Simple"
             #pragma multi_compile_local _ _INSTANCED
             
             #include "Lumen.hlsl"
-        CBUFFER_START(UnityPerMaterial) float4 _Color, _Emission; float _Glow, _Rough, _Metal; CBUFFER_END
+        CBUFFER_START(UnityPerMaterial) float4 _Color, _Emission; float4 _Own; float _Glow, _Rough, _Metal; CBUFFER_END
         void Bend(inout float3 p, inout float3 n, float3 o, Attributes v, float4x4 m) {}
         void Paint(Varyings i, bool front, inout Surf s)
         {
-            if (!front) s.normal = -s.normal; float3 c = s.albedo; s.albedo *= _Color.rgb * (1 - saturate(_Glow)); s.metal = _Metal; s.rough = _Rough; s.emission = _Emission.rgb + c * _Glow;
+            if (!front) s.normal = -s.normal; float3 c = s.albedo; s.albedo *= _Color.rgb * (1 - saturate(_Glow)); s.metal = _Metal; s.rough = _Rough; s.emission = _Emission.rgb + c * _Glow; if (_Own.x + _Own.y + _Own.z > 0) { s.albedo = 0; s.emission = c * _Own.rgb * (1 + _Own.w * sin(_Time.y * 1.5)); }
             #if defined(PASS_FORWARD)
             float3 P = i.ws; float g = n3(P * 34) * .5 + n3(P * 9) * .5; s.albedo *= .78 + .44 * g; s.rough = saturate(s.rough + (g - .5) * .25);
             #endif
@@ -50,11 +50,11 @@ Shader "Lumen/Simple"
             #pragma multi_compile_local _ _INSTANCED
             
             #include "Lumen.hlsl"
-        CBUFFER_START(UnityPerMaterial) float4 _Color, _Emission; float _Glow, _Rough, _Metal; CBUFFER_END
+        CBUFFER_START(UnityPerMaterial) float4 _Color, _Emission; float4 _Own; float _Glow, _Rough, _Metal; CBUFFER_END
         void Bend(inout float3 p, inout float3 n, float3 o, Attributes v, float4x4 m) {}
         void Paint(Varyings i, bool front, inout Surf s)
         {
-            if (!front) s.normal = -s.normal; float3 c = s.albedo; s.albedo *= _Color.rgb * (1 - saturate(_Glow)); s.metal = _Metal; s.rough = _Rough; s.emission = _Emission.rgb + c * _Glow;
+            if (!front) s.normal = -s.normal; float3 c = s.albedo; s.albedo *= _Color.rgb * (1 - saturate(_Glow)); s.metal = _Metal; s.rough = _Rough; s.emission = _Emission.rgb + c * _Glow; if (_Own.x + _Own.y + _Own.z > 0) { s.albedo = 0; s.emission = c * _Own.rgb * (1 + _Own.w * sin(_Time.y * 1.5)); }
             #if defined(PASS_FORWARD)
             float3 P = i.ws; float g = n3(P * 34) * .5 + n3(P * 9) * .5; s.albedo *= .78 + .44 * g; s.rough = saturate(s.rough + (g - .5) * .25);
             #endif
@@ -74,11 +74,11 @@ Shader "Lumen/Simple"
             #pragma multi_compile_local _ _INSTANCED
             
             #include "Lumen.hlsl"
-        CBUFFER_START(UnityPerMaterial) float4 _Color, _Emission; float _Glow, _Rough, _Metal; CBUFFER_END
+        CBUFFER_START(UnityPerMaterial) float4 _Color, _Emission; float4 _Own; float _Glow, _Rough, _Metal; CBUFFER_END
         void Bend(inout float3 p, inout float3 n, float3 o, Attributes v, float4x4 m) {}
         void Paint(Varyings i, bool front, inout Surf s)
         {
-            if (!front) s.normal = -s.normal; float3 c = s.albedo; s.albedo *= _Color.rgb * (1 - saturate(_Glow)); s.metal = _Metal; s.rough = _Rough; s.emission = _Emission.rgb + c * _Glow;
+            if (!front) s.normal = -s.normal; float3 c = s.albedo; s.albedo *= _Color.rgb * (1 - saturate(_Glow)); s.metal = _Metal; s.rough = _Rough; s.emission = _Emission.rgb + c * _Glow; if (_Own.x + _Own.y + _Own.z > 0) { s.albedo = 0; s.emission = c * _Own.rgb * (1 + _Own.w * sin(_Time.y * 1.5)); }
             #if defined(PASS_FORWARD)
             float3 P = i.ws; float g = n3(P * 34) * .5 + n3(P * 9) * .5; s.albedo *= .78 + .44 * g; s.rough = saturate(s.rough + (g - .5) * .25);
             #endif
@@ -98,11 +98,11 @@ Shader "Lumen/Simple"
             #pragma multi_compile_local _ _INSTANCED
             
             #include "Lumen.hlsl"
-        CBUFFER_START(UnityPerMaterial) float4 _Color, _Emission; float _Glow, _Rough, _Metal; CBUFFER_END
+        CBUFFER_START(UnityPerMaterial) float4 _Color, _Emission; float4 _Own; float _Glow, _Rough, _Metal; CBUFFER_END
         void Bend(inout float3 p, inout float3 n, float3 o, Attributes v, float4x4 m) {}
         void Paint(Varyings i, bool front, inout Surf s)
         {
-            if (!front) s.normal = -s.normal; float3 c = s.albedo; s.albedo *= _Color.rgb * (1 - saturate(_Glow)); s.metal = _Metal; s.rough = _Rough; s.emission = _Emission.rgb + c * _Glow;
+            if (!front) s.normal = -s.normal; float3 c = s.albedo; s.albedo *= _Color.rgb * (1 - saturate(_Glow)); s.metal = _Metal; s.rough = _Rough; s.emission = _Emission.rgb + c * _Glow; if (_Own.x + _Own.y + _Own.z > 0) { s.albedo = 0; s.emission = c * _Own.rgb * (1 + _Own.w * sin(_Time.y * 1.5)); }
             #if defined(PASS_FORWARD)
             float3 P = i.ws; float g = n3(P * 34) * .5 + n3(P * 9) * .5; s.albedo *= .78 + .44 * g; s.rough = saturate(s.rough + (g - .5) * .25);
             #endif

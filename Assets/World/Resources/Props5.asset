@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a28cfa2f29ff594b874bc11494cff34, type: 3}
+  m_Name: Props5
+  m_EditorClassIdentifier: Assembly-CSharp::PropLibrary
+  props:
+  - name: hermit_cloth
+    mesh: {fileID: 4300000, guid: 05597c07ebdb95541bcd3b1316803a5a, type: 2}
+    material: {fileID: 2100000, guid: 139c96f297b71014bb93778b92207cac, type: 2}
+  - name: hermit_glow
+    mesh: {fileID: 4300000, guid: f679c9068f71c374f8410f4438425da8, type: 2}
+    material: {fileID: 2100000, guid: cd21b90443474c94087b926cdd026158, type: 2}
+  - name: arena_rock
+    mesh: {fileID: 4300000, guid: c041e7c6d406af344b46655af29a5758, type: 2}
+    material: {fileID: 2100000, guid: c0029b1dce66ef84f8ab31cc88a068c3, type: 2}
+  - name: quest_mark0
+    mesh: {fileID: 4300000, guid: 75131e597cf77fb4d9413b96d3bcbbef, type: 2}
+    material: {fileID: 2100000, guid: 1aabbd8885a8e6f4488fc0a18af6e719, type: 2}
+  textures: []

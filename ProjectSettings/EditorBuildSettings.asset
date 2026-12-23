@@ -14,4 +14,25 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/CinderCitadel.unity
     guid: 7b1e87ba9f77bba46919c8d6ca9beb4e
+  - enabled: 1
+    path: Assets/Scenes/SunkenNecropolis.unity
+    guid: cccf9837bf83bfd4eac1ffddfded63ee
+  - enabled: 1
+    path: Assets/Scenes/ShatteredFirmament.unity
+    guid: 55abebe526fde3e4787f27a97f41545d
+  - enabled: 1
+    path: Assets/Scenes/SilkenAbyss.unity
+    guid: 07c770b2e33b4294ebfe8c05ed4222e4
+  - enabled: 1
+    path: Assets/Scenes/VermilionVale.unity
+    guid: 52a036d0f90268147a2c2ebe37623b2b
+  - enabled: 1
+    path: Assets/Scenes/GorgonGardens.unity
+    guid: 1587ba5cceb1c2c448ba4168d4cbd5dc
+  - enabled: 1
+    path: Assets/Scenes/DrownedAthenaeum.unity
+    guid: d715adebaa37b2944815175dab445c9a
+  - enabled: 1
+    path: Assets/Scenes/Worldcrown.unity
+    guid: 08625afbb5f0b80479cc40a24deb64ef
   m_configObjects: {}

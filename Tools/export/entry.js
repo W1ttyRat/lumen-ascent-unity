@@ -15,6 +15,19 @@ import { createHero } from '@game/hero.js'; import { createRegalia } from '@game
 import { createLevel as level1 } from '@game/levels/level1.js';
 import { createLevel as level2 } from '@game/levels/level2.js';
 import { createLevel as level3 } from '@game/levels/level3.js';
+import { createLevel as level4 } from '@game/levels/level4.js';
+import { createLevel as level5 } from '@game/levels/level5.js';
+import { createLevel as level6 } from '@game/levels/level6.js';
+import { createLevel as level7 } from '@game/levels/level7.js';
+import { createLevel as level8 } from '@game/levels/level8.js';
+import { createLevel as level9 } from '@game/levels/level9.js';
+import { createLevel as level10 } from '@game/levels/level10.js';
+import { models as desert } from '@game/models/desert.js';
+import { models as astral } from '@game/models/astral.js';
+import { models as fox } from '@game/models/fox.js';
+import { models as gorgon } from '@game/models/gorgon.js';
+import { models as arcane } from '@game/models/arcane.js';
+import { models as dragon } from '@game/models/dragon.js';
 import { models as frost } from '@game/models/frost.js';
 import { models as ember } from '@game/models/ember.js';
 import { QUESTS } from '@game/quests.js';
@@ -52,6 +65,7 @@ class Bundle {
   }
   async material(m, name) {
     if (this.mat.has(m)) return this.mat.get(m); const id = this.json.materials.length; this.mat.set(m, id); const out = { name, key: '', values: [], textures: [], wind: '', cut: 0, color: [1, 1, 1, 1], emissive: [0, 0, 0], rough: 1, metal: 0, doubleSided: m.side === THREE.DoubleSide, transparent: !!m.transparent, additive: m.blending === THREE.AdditiveBlending, vertexColors: !!m.vertexColors }; this.json.materials.push(out);
+    out.basic = !!m.isMeshBasicMaterial; if (m.isShaderMaterial && WORLD > 3) { out.frag = m.fragmentShader; out.vert = m.vertexShader; }
     if (m.isShaderMaterial) out.key = 'custom'; else { const s = { uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <alphatest_fragment>#include <emissivemap_fragment>' }; const a = m.customProgramCacheKey(); m.onBeforeCompile?.(s); out.key = a.length < 80 ? a : 'plain'; out.wind = s.vertexShader.length > 30 ? s.vertexShader.slice(0, 1200) : ''; out.leaf = (s.fragmentShader.match(/vec3\(1\.5,1\.25,\.5\)\*bk\*([\d.]+)/) || [])[1] || '0'; m.__u = s.uniforms; }
     if (m.color) out.color = [...m.color.toArray(), m.opacity]; if (m.emissive) out.emissive = m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray(); out.rough = m.roughness ?? 1; out.metal = m.metalness ?? 0; out.cut = m.alphaTest || 0;
     const U = { ...(m.__u || m.uniforms || {}) }; for (const k of ['map', 'normalMap', 'roughnessMap', 'aoMap', 'alphaMap']) if (m[k]) U[k] = { value: m[k] };
@@ -155,8 +169,9 @@ async function exportFoe(G, type, make) {
 /** What the later worlds add to the props of world 1: their stranger, their rocks and the braziers of the quest. */
 async function exportOwnProps(G, level, world, arena) {
   const b = new Bundle('props' + TAG), q = world.quest.state, d = QUESTS[WORLD - 1]; const add = async (o, name) => { const m = o.matrixWorld.clone(); o.matrixWorld.identity(); await b.node(o, name); o.matrixWorld.copy(m); };
-  await add(q.man.children[0], 'hermit_cloth'); await add(q.man.children[1], 'hermit_glow'); await add(arena.rocks[0].object, 'arena_rock'); if (q.kind === 'relay') await add(q.marks[0].object, 'quest_brazier');
-  await b.save(); await send(`props-data${TAG}.json`, new TextEncoder().encode(JSON.stringify({ hermit: mx(q.pos), hermitHere: q.here && mx(q.here), marks: d.kind === 'hunt' ? [] : q.marks.map((m) => mx(m.pos)), prey: d.prey || [], source: q.src && mx(q.src), kind: d.kind, climb: d.climb, time: d.time || 0, name: d.name, ask: d.ask, end: d.end, things: d.things, color: d.color, rockSize: arena.rocks[0].object.scale.x, wall: plain(world.quest.wall), rocks: arena.rocks.map((r) => ({ pos: mx(r.pos), yaw: -r.object.rotation.y })) })));
+  if (!q) { await add(arena.rocks[0].object, 'arena_rock'); await b.save(); await send(`props-data${TAG}.json`, new TextEncoder().encode(JSON.stringify({ kind: 'none', hermit: [0, -500, 0], hermitHere: [0, -500, 0], marks: [], prey: [], climb: -1, things: '', name: '', ask: '', end: '', rockSize: arena.rocks[0].object.scale.x, rocks: arena.rocks.map((r) => ({ pos: mx(r.pos), yaw: -r.object.rotation.y })) }))); return; }
+  await add(q.man.children[0], 'hermit_cloth'); await add(q.man.children[1], 'hermit_glow'); await add(arena.rocks[0].object, 'arena_rock'); if (q.kind === 'relay') await add(q.marks[0].object, 'quest_brazier'); else if (WORLD > 3 && q.marks?.length) { let k = 0; const o = q.marks[0].object, back = o.matrixWorld.clone().invert(); o.updateMatrixWorld(true); const all = []; o.traverse((m) => m.isMesh && all.push(m)); for (const m of all) { const w = m.matrixWorld.clone(); m.matrixWorld.identity(); m.geometry = m.geometry.clone().applyMatrix4(o.matrixWorld.clone().invert().multiply(w)); await b.node(m, 'quest_mark' + k++); } if (q.kind === 'order') await add(o.parent.children.find((c) => c !== o), 'quest_pillar'); }
+  await b.save(); await send(`props-data${TAG}.json`, new TextEncoder().encode(JSON.stringify({ hermit: mx(q.pos), hermitHere: q.here && mx(q.here), radius: d.radius || 0, count: d.count || 0, marks: d.kind === 'hunt' ? [] : d.kind === 'chase' ? d.spots.map((s) => [-s[0], s[1], s[2]]) : q.marks.map((m) => mx(m.pos)), prey: d.prey || [], source: q.src && mx(q.src), kind: d.kind, climb: d.climb, time: d.time || 0, name: d.name, ask: d.ask, end: d.end, things: d.things, color: d.color, rockSize: arena.rocks[0].object.scale.x, wall: plain(world.quest.wall), rocks: arena.rocks.map((r) => ({ pos: mx(r.pos), yaw: -r.object.rotation.y })) })));
 }
 async function exportProps(G, level, world, arena) {
   const b = new Bundle('props'), add = async (o, name) => { if (!o.isMesh) return; const m = o.matrixWorld.clone(); o.matrixWorld.identity(); await b.node(o, name); o.matrixWorld.copy(m); };
@@ -214,12 +229,12 @@ async function exportAudio() {
   const G = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(60, 1.7, 0.1, 1200), renderer, events: createEvents(), physics: createPhysics(), settings: { quality: 'high' }, state: 'playing', time: 0, level: null, levelIndex: 0, vfx: any, ui: any, audio: any, rpg: any, player: { pos: new THREE.Vector3(0, 0, -100) }, enemies: { list: [] } };
   G.tex = createTextures(renderer); G.tex.setSize(1024); G.render = createRender(G);
   const only = window.__only || ''; const want = (n) => !only || only.split(',').includes(n);
-  G.levelIndex = WORLD - 1; const level = await [level1, level2, level3][WORLD - 1](G); G.level = level; G.scene.add(level.group); G.physics.setLevel(level);
+  G.levelIndex = WORLD - 1; const level = await [level1, level2, level3, level4, level5, level6, level7, level8, level9, level10][WORLD - 1](G); G.level = level; G.scene.add(level.group); G.physics.setLevel(level);
   if (want('sky')) { G.render.applyEnv(level.env); G.render.update(0.016); const out = {}; G.scene.traverse((o) => { if (o.name === 'sky') for (const k in o.material.uniforms) { const v = o.material.uniforms[k].value; if (v?.isTexture) out[k] = v; else out[k] = v.toArray ? v.toArray() : v.length ? [...v] : v; } if (o.isLight && !o.isPointLight) out['light_' + o.type] = { color: o.color.toArray(), ground: o.groundColor?.toArray(), intensity: o.intensity }; }); out.tNoise = await texture(out.tNoise, 'skynoise'); await send(`sky${TAG}.json`, new TextEncoder().encode(JSON.stringify(out))); for (const n of G.tex.spriteNames) await texture(G.tex.sprite(n), 'sprite_' + n); }
   if (want('level')) await exportLevel(G, level);
   if (want('props')) { G.scene.remove(level.group); const world = createWorld(G), arena = createArena(G); G.rpg = { restock: nop }; world.load(level); arena.load(level); await (WORLD > 1 ? exportOwnProps : exportProps)(G, level, world, arena); }
   if (want('hero')) await exportHero(G);
-  for (const t of ['goblin', 'archer', 'brute', 'mossking']) if (want(t)) await exportFoe(G, t, forest[t]); for (const [set, names] of [[frost, ['wolf', 'wraith', 'frostguard', 'jotunn']], [ember, ['imp', 'hellhound', 'alphahound', 'emberknight', 'warlord']]]) for (const t of names) if (want(t) && only && set[t]) await exportFoe(G, t, set[t]); if (want('mimic')) await exportFoe(G, 'mimic', brood.mimic);
+  for (const t of ['goblin', 'archer', 'brute', 'mossking']) if (want(t)) await exportFoe(G, t, forest[t]); for (const [set, names] of [[frost, ['wolf', 'wraith', 'frostguard', 'jotunn']], [ember, ['imp', 'hellhound', 'alphahound', 'emberknight', 'warlord']]]) for (const t of names) if (want(t) && only && set[t]) await exportFoe(G, t, set[t]); for (const set of [desert, astral, brood, fox, gorgon, arcane, dragon]) for (const t in set) if (only && want(t) && t !== 'mimic') await exportFoe(G, t, set[t]); if (want('mimic')) await exportFoe(G, 'mimic', brood.mimic);
   if (want('regalia')) await exportRegalia(); if (want('fx')) await exportFx(G); if (want('audio')) await exportAudio(); if (only && want('audio2')) await exportAudio2();
   window.READY = true;
 })().catch((e) => { console.error('EXPORT FAILED ' + e.stack); window.READY = 'failed'; });
