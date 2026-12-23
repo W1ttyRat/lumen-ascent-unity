@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a28cfa2f29ff594b874bc11494cff34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PropLibrary
+  props:
+  - name: chest_base
+    mesh: {fileID: 4300000, guid: 661e546e47409444e8508bf164823d18, type: 2}
+    material: {fileID: 2100000, guid: 8f5a0f62d01c92f4187c4a42e55342f3, type: 2}
+  - name: chest_lid
+    mesh: {fileID: 4300000, guid: bd8e6b7901a03214b969ff6be74a8c9a, type: 2}
+    material: {fileID: 2100000, guid: 8f5a0f62d01c92f4187c4a42e55342f3, type: 2}
+  - name: flask
+    mesh: {fileID: 4300000, guid: 683ea08555fcf624987ab07c74525f5c, type: 2}
+    material: {fileID: 2100000, guid: f1c37078d712fb642b6cd8431288cb99, type: 2}
+  - name: sack
+    mesh: {fileID: 4300000, guid: c49aede2c90a8c349b1cdb5e2bb42b2b, type: 2}
+    material: {fileID: 2100000, guid: 8f5a0f62d01c92f4187c4a42e55342f3, type: 2}
+  - name: merchant_body
+    mesh: {fileID: 4300000, guid: 89901769f2e40ac4a8739fa08f1bca3a, type: 2}
+    material: {fileID: 2100000, guid: bd236e89f99116e4a8d6a3d3d43a9542, type: 2}
+  - name: merchant_glow
+    mesh: {fileID: 4300000, guid: 8d63cd80753ec8940ad852f45e0ed60a, type: 2}
+    material: {fileID: 2100000, guid: 7d7f84b645560604bb10155b1a295e6b, type: 2}
+  - name: merchant_lamp
+    mesh: {fileID: 4300000, guid: cab43f666ed27254190e9ca09070a05d, type: 2}
+    material: {fileID: 2100000, guid: 7d7f84b645560604bb10155b1a295e6b, type: 2}
+  - name: merchant_cage
+    mesh: {fileID: 4300000, guid: 7887383139b159345b749aa0ed4c1966, type: 2}
+    material: {fileID: 2100000, guid: bd236e89f99116e4a8d6a3d3d43a9542, type: 2}
+  - name: merchant_box
+    mesh: {fileID: 4300000, guid: 71d9867037ab15f4e99a45d8507385fd, type: 2}
+    material: {fileID: 2100000, guid: bd236e89f99116e4a8d6a3d3d43a9542, type: 2}
+  - name: merchant_sign
+    mesh: {fileID: 4300000, guid: cb1b7920db65e034eadebc61c4b423fb, type: 2}
+    material: {fileID: 2100000, guid: 7d7f84b645560604bb10155b1a295e6b, type: 2}
+  - name: hermit_cloth
+    mesh: {fileID: 4300000, guid: 6755827117d88544aa3bff85dc4aa678, type: 2}
+    material: {fileID: 2100000, guid: 8b6fd0cb91a11ea4a97c7c3b65fd9c3c, type: 2}
+  - name: hermit_glow
+    mesh: {fileID: 4300000, guid: 2c16c09b26312ed4c9ad7ec10f4bbc3a, type: 2}
+    material: {fileID: 2100000, guid: dc16f19365005ab4696c56e0db6a75c6, type: 2}
+  - name: petal
+    mesh: {fileID: 4300000, guid: 1e2429e4bfefd9b4bbd0882ad11094cd, type: 2}
+    material: {fileID: 2100000, guid: 4aceb57e0962e1240ba5e711bd051f62, type: 2}
+  - name: arena_rock
+    mesh: {fileID: 4300000, guid: 29c2cacbc98e7ca4ca3cf62da2298a1f, type: 2}
+    material: {fileID: 2100000, guid: aeb01387ab85bb244b92845c965d06dd, type: 2}
+  textures: []

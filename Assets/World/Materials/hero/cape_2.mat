@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: cape_2
+  m_Shader: {fileID: 4800000, guid: 218b1bae6ef9db94195d973789693e77, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: 7a55ccfdd9fec8a4fb007284d7b2f512, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Boost: 0
+    - _Dissolve: 0
+    - _Flash: 0
+    - _GlowK: 1
+    - _Rainbow: 0
+    - _Tier: 0
+    m_Colors:
+    - _A: {r: 0.07058821, g: 0.90196073, b: 1, a: 1}
+    - _B: {r: 0.09411762, g: 1, b: 0.60392153, a: 1}
+    - _ClothCol: {r: 0.078431346, g: 0.21176466, b: 0.2588235, a: 1}
+    - _MetalCol: {r: 0.39999995, g: 0.4470588, b: 0.4980392, a: 1}
+    - _TrimCol: {r: 0.5444073, g: 0.5178834, b: 0.4769405, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a28cfa2f29ff594b874bc11494cff34, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PropLibrary
+  props:
+  - name: arrow
+    mesh: {fileID: 4300000, guid: de7a8df9fe0a69c4193205dd4cb37e5a, type: 2}
+    material: {fileID: 2100000, guid: 8f3c694a8564d7747a970b558b5e9b0d, type: 2}
+  - name: fireball
+    mesh: {fileID: 4300000, guid: a1952482dc8bf8c4f817a33b823e5c56, type: 2}
+    material: {fileID: 2100000, guid: 8770b19e66f1b8041a5da3f05b72eb6c, type: 2}
+  - name: lumenwave
+    mesh: {fileID: 4300000, guid: 1c463ff261ba7db4a9538807ffdbcc3f, type: 2}
+    material: {fileID: 2100000, guid: 4430c9ea9cc24f94b84ba3e6197ba063, type: 2}
+  - name: dawnarrow
+    mesh: {fileID: 4300000, guid: 4a260073c64028d448d19a0ab1b5db46, type: 2}
+    material: {fileID: 2100000, guid: a4d6afbeb0bc0ed4bb6e078a083f15fb, type: 2}
+  - name: rock
+    mesh: {fileID: 4300000, guid: 940d5162c5dccff40a83a2b09f9d7b9a, type: 2}
+    material: {fileID: 2100000, guid: 886f03ed27ea8434bb2e86f17fb50640, type: 2}
+  textures:
+  - {fileID: 2800000, guid: 55f340d01701edc459d5cce916f796b6, type: 3}
+  - {fileID: 2800000, guid: aaf6eb3871cacc14eb3efaf272d100dd, type: 3}

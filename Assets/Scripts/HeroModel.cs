@@ -1,0 +1,67 @@
+// The hero's body: layers walking, blocking, jumping, climbing and one-shot moves, swaps armour and weapons, colours the light in the plates.
+using System; using System.Collections.Generic; using UnityEngine;
+public class HeroModel
+{
+    public readonly Rig rig; public readonly Transform weaponBase, weaponTip, muzzle; public bool grounded = true, climbing, blocking, sprinting; public float vy, climbPhase; public string element;
+    public static readonly Dictionary<string, int[]> Skins = new() { ["aurora"] = new[] { 0x12e6ff, 0x18ff9a, 0x66727f, 0x9a8d78, 0x143642 }, ["solar"] = new[] { 0xffc23a, 0xff8a10, 0x75665a, 0xc08a3c, 0x4a2a0a }, ["void"] = new[] { 0x8a3bff, 0xff38d8, 0x5f5876, 0x8d7fae, 0x2a1a49 }, ["crimson"] = new[] { 0xff1a22, 0xff5a18, 0x685a5e, 0xa0664e, 0x560b10 }, ["wild"] = new[] { 0x7dff4a, 0xffe08a, 0x5a5240, 0x8a6a3a, 0x1c3a14 } };
+    public static readonly Dictionary<string, int[]> Aura = new() { ["fire"] = new[] { 0xff7a1e, 0xff3a08, 0x7a5a50 }, ["ice"] = new[] { 0x8fe4ff, 0x4aa8ff, 0xa8c6d8 }, ["lightning"] = new[] { 0xc4b0ff, 0x7a5cff, 0x80789a } };
+    static readonly int[] TierTrim = { 0x6f757c, 0x92704a, 0xa4a9b2, 0xb88f48, 0xd9a850 };
+    static readonly Dictionary<string, float> Legs = new() { ["land"] = .6f, ["drink"] = 0, ["cast"] = .15f, ["hit"] = .35f, ["attack1"] = .25f, ["attack2"] = .25f, ["attack3"] = .8f, ["haft1"] = .25f, ["haft2"] = .25f, ["haft3"] = .8f, ["spear1"] = .35f, ["spear2"] = .35f, ["spear3"] = .8f, ["flourish"] = .2f, ["heavy"] = .8f, ["parry"] = .1f }; // how much of the legs a move takes while walking; the others take all
+    static readonly Dictionary<string, string> Swap = new() { ["axe attack1"] = "haft1", ["axe attack3"] = "heavy", ["axe heavy"] = "haft3", ["hammer attack1"] = "haft1", ["hammer attack2"] = "haft2", ["hammer attack3"] = "heavy", ["hammer heavy"] = "haft3", ["spear attack1"] = "spear1", ["spear attack2"] = "spear2", ["spear attack3"] = "haft3", ["spear heavy"] = "spear3", ["spear charge"] = "spearcharge" };
+    readonly SkinnedMeshRenderer body, weapon; readonly Cape cape; readonly Transform sword, hand, chest; readonly RigData.Clip idle, block, up, down, climb; readonly RigData.Clip[] loco; readonly float[] P, Q, R, prev;
+    readonly Color[] now = new Color[5], want = new Color[5]; string skin = "aurora", kind = "sword"; int armor; RigData.Clip act; string name; float actT, actDur = 1, actW, prevW, since, fade, speed, target, dir, dirTarget, phase, time, blockW, airW, climbW, fallVy, boost, boostT, flash, glow = 1, dissolve, drawn = 1; bool dying, stowed, snap = true;
+
+    public HeroModel()
+    {
+        rig = new Rig("hero", "Hero"); var d = rig.data; muzzle = rig.muzzle; sword = rig.Bone("sword"); hand = rig.Bone("handR"); chest = rig.Bone("chest"); P = rig.Pose(); Q = rig.Pose(); R = rig.Pose(); prev = rig.Pose();
+        idle = d.Find("idle"); block = d.Find("block"); up = d.Find("airup"); down = d.Find("airdown"); climb = d.Find("climb"); loco = Array.FindAll(d.clips, c => c.name == "loco"); body = rig.Skin(d.FindPart("armor0")); weapon = rig.Skin(d.FindPart("sword0"));
+        weaponBase = new GameObject("base").transform; weaponTip = new GameObject("tip").transform; weaponBase.SetParent(sword, false); weaponTip.SetParent(sword, false); cape = new Cape(d.FindPart("cape"), rig); SetSkin(skin); SetWeapon(0, "sword", null); Update(0);
+    }
+    public Transform root => rig.root;
+    public void Play(string move, float dur = .6f)
+    {
+        if (Swap.TryGetValue(kind + " " + move, out var s)) move = s; if (act != null) { Array.Copy(R, prev, R.Length); prevW = actW; } else prevW = 0;
+        act = rig.data.Find(move) ?? rig.data.Find("attack1"); name = move; actT = 0; actDur = Mathf.Max(.05f, dur); fade = since = 0; dying = move == "die"; bool charge = move.EndsWith("charge"); if (charge) boostT = 30; else if (move == "levelup") boostT = 1.6f; else if (move is "nova" or "cast" or "heavy") boostT = .9f; else if (boostT > 2) boostT = .5f;
+    }
+    public void Stop() { act = null; actW = 0; dying = false; }
+    public void Locomotion(float v, float d = 0) { target = v; dirTarget = d; }
+    public void HitFlash() => flash = 1;
+    public void Dissolve(float k) { dissolve = k; foreach (var r in new Renderer[] { body, weapon, cape.mesh }) r.enabled = k < .995f; }
+    public void Show(bool on) { if (rig.go.activeSelf != on) rig.go.SetActive(on); cape.go.SetActive(on); }
+    public void ResetCape() => cape.Reset();
+    public void SetSkin(string id) { skin = Skins.ContainsKey(id) ? id : "aurora"; var s = Skins[skin]; for (int i = 0; i < 5; i++) want[i] = U.Hex(s[i]); want[3] = Color.Lerp(U.Hex(TierTrim[armor]), want[3], .6f); }
+    public void SetArmor(int tier) { armor = tier; var p = rig.data.FindPart("armor" + tier); body.sharedMesh = p.mesh; SetSkin(skin); }
+    public void SetWeapon(int tier, string k, string el) { kind = k; element = el; var p = rig.data.FindPart(k + tier); weapon.sharedMesh = p.mesh; weaponBase.localPosition = new Vector3(0, 0, p.reach.x); weaponTip.localPosition = new Vector3(0, 0, p.reach.y); }
+    static float Stride(float v) => Mathf.Lerp(.75f + .45f * v, 1.55f + .232f * v, U.Smooth(2.5f, 5.5f, v));
+
+    void Loco(float[] o, float v)
+    {
+        int s = 0; float[] at = { 1.5f, 3, 4.5f, 6.5f, 9 }; while (s < 3 && v > at[s + 1]) s++; float ks = Mathf.Clamp01((v - at[s]) / (at[s + 1] - at[s])), dd = Mathf.Repeat(dir / U.Tau, 1) * 8; int a = (int)dd % 8; float kd = dd - (int)dd; bool first = true;
+        for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++)
+        {
+            float w = (i == 0 ? 1 - ks : ks) * (j == 0 ? 1 - kd : kd); if (w < .001f) continue; float deg = (a + j) % 8 * 45; RigData.Clip c = null; foreach (var x in loco) if (x.speed == at[s + i] && Mathf.Abs(x.dir - deg) < 1) c = x; rig.Sample(c, phase, o, true, w, !first); first = false;
+        }
+    }
+    public void Update(float dt)
+    {
+        dt = Mathf.Min(dt, .1f); time += dt; speed = U.Damp(speed, target, 11, dt); dir = speed < .15f ? dirTarget : U.DampAngle(dir, dirTarget, 10, dt); phase = (phase + dt * speed / Stride(speed)) % 1; float v = speed, mv = U.Smooth(.12f, 1.1f, v);
+        rig.Sample(idle, time / idle.seconds, P, true); if (mv > 0) { Loco(Q, Mathf.Max(v, .5f)); rig.Mix(Q, Q, 0); rig.Mix(P, Q, mv); }
+        blockW = U.Damp(blockW, blocking ? 1 : 0, 16, dt); if (blockW > .005f) { rig.Sample(block, 0, Q, false); float m = blockW * (1 - mv); rig.Mix(P, Q, m, blockW, m); }
+        airW = U.Damp(airW, grounded || climbing ? 0 : 1, grounded ? 20 : 13, dt); if (airW > .005f) { fallVy = U.Damp(fallVy, vy, 14, dt); rig.Sample(up, 0, Q, false); rig.Sample(down, 0, R2, false); rig.Mix(Q, R2, U.Smooth(2.5f, -5, fallVy)); rig.Mix(P, Q, airW); } else fallVy = 0;
+        climbW = U.Damp(climbW, climbing ? 1 : 0, 14, dt); if (climbW > .005f) { rig.Sample(climb, climbPhase, Q, true); rig.Mix(P, Q, climbW); }
+        if (act != null)
+        {
+            actT += dt / actDur; since += dt; float inT = Mathf.Clamp(.16f * actDur, .05f, .12f); rig.Sample(act, Mathf.Min(1, actT), R, false);
+            if (prevW > 0) { float w = 1 - U.Smooth(0, inT * 1.4f, since); if (w > 0) rig.Mix(R, prev, w); actW = Mathf.Max(prevW, U.Smooth(0, inT, since)); } else actW = U.Smooth(0, inT, since);
+            float own = Mathf.Lerp(Legs.TryGetValue(name, out var l) ? l : 1, 1, 1 - U.Smooth(.6f, 2.2f, v)), low = own * (1 - airW * (own < 1 ? 1 : .35f)); if (actT >= 1 && !dying) { fade += dt; actW = 1 - U.Smooth(0, .2f, fade); }
+            rig.Mix(P, R, actW * Mathf.Lerp(.45f, 1, low), actW, actW * low); if (fade >= .2f) act = null;
+        }
+        bool stow = climbing || act != null && name == "mantle" && actT < .75f; if (stow != stowed) { stowed = stow; drawn = 0; sword.SetParent(stow ? chest : hand, false); if (stow) sword.SetLocalPositionAndRotation(new Vector3(.14f, .27f, -.2f), Quaternion.LookRotation(new Vector3(-.52f, -.85f, 0), new Vector3(-.85f, .52f, 0))); }
+        rig.Apply(P, stowed ? sword : null); drawn = Mathf.Min(1, drawn + dt * 6); sword.localScale = Vector3.one * Mathf.Max(.02f, U.Smooth(0, 1, drawn));
+        float k = snap ? 1 : 1 - Mathf.Exp(-7 * dt); snap = false; for (int i = 0; i < 5; i++) now[i] = Color.Lerp(now[i], want[i], k); flash = Mathf.Max(0, flash - dt * 6); boostT = Mathf.Max(0, boostT - dt); boost = U.Damp(boost, boostT > 0 ? .35f : blocking ? .15f : 0, 8, dt); glow = U.Damp(glow, dying ? .45f : 1, 5, dt);
+        Paint(body.material); Paint(cape.mesh.material); var wm = weapon.material; Paint(wm); if (element != null) { var c = Aura[element]; wm.SetColor("_A", U.Hex(c[0]).gamma); wm.SetColor("_B", U.Hex(c[1]).gamma); wm.SetColor("_MetalCol", U.Hex(c[2]).gamma); }
+        if (rig.go.activeSelf) cape.Update(dt);
+    }
+    readonly float[] R2 = new float[512];
+    void Paint(Material m) { m.SetColor("_A", now[0].gamma); m.SetColor("_B", now[1].gamma); m.SetColor("_MetalCol", now[2].gamma); m.SetColor("_TrimCol", now[3].gamma); m.SetColor("_ClothCol", now[4].gamma); m.SetFloat("_GlowK", glow); m.SetFloat("_Flash", flash * flash); m.SetFloat("_Dissolve", dissolve); m.SetFloat("_Tier", armor); m.SetFloat("_Boost", boost); }
+}
