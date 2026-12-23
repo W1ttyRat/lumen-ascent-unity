@@ -71,7 +71,7 @@ public class Run { public float time; public int kills, xp, gold; public bool do
         if (!Open || b == null || kind == 2 && h == null) { Net.Vote(); return; } if (kind is 0 or 2) { seenBoss = true; sound.Music(kind == 2 ? null : "boss"); ui.Boss(null); } Together(kind, b, h, by, style, () => { var now = kind == 2 ? h : b; ui.Boss(now); if (kind == 2) sound.Music("boss"); });
     }
     /** A finishing blow reached the host: hit or miss, and whose it was. */
-    public void Finished(Foe b, bool hit, byte by) { if (b.state != "downed") return; if (!hit || !Open || state == "cutscene") { foes.Settle(b, hit); return; } Together(1, b, null, by, cinema.Style(), () => foes.Rise(b)); }
+    public void Finished(Foe b, bool hit, byte by) { if (b.state != "downed") return; if (!hit || !Open || state == "cutscene") { foes.Settle(b, hit); return; } Together(1, b, null, by, cinema.Style(by == Net.Me ? player.kindId : Net.Hero(by)?.Kind ?? "sword"), () => foes.Rise(b)); }
     /** @returns whether a cutscene shows the boss, so it must not enter by itself */
     public bool BossStarts(Foe b) { sound.Music("boss"); if (seenBoss || !Open) { ui.Boss(b); return false; } seenBoss = true; Together(0, b, null, 0, 0, () => ui.Boss(b)); return true; }
     public void StartFinish(Foe b) { if (state != "playing") return; state = "timing"; ui.Prompt(null); cinema.Timing(b, hit => { if (Net.On) { state = "playing"; input.Swallow(); if (!hit) ui.Banner("Missed", b.name + " gets back up"); if (Net.Client) Net.Finish(hit); else Finished(b, hit, 0); return; } if (!hit) { state = "playing"; input.Swallow(); ui.Banner("Missed", b.name + " gets back up"); foes.Rise(b); return; } Scene(true); cinema.Finisher(b, () => { Scene(false); ui.Boss(b); foes.Rise(b); }); }); }

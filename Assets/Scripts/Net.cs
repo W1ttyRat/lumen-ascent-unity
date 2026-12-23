@@ -95,7 +95,7 @@ public static partial class Net
             case M.Rush: { var e = FoeOf(r); if (e != null) e.ram = (r.F(99), r.F(99), r.ReadBoolean(), r.F(99)); break; }
             case M.Errand: Game.world.quest.Catch(r.ReadInt64(), r.ReadByte(), r.ReadBoolean()); break;
             case M.Rock: Game.arena.Break(r.ReadByte()); break;
-            case M.Scene: { int k = r.ReadByte(); var e = FoeOf(r); var h = FoeOf(r); Game.I.Watch(k, e, h, r.ReadByte(), Mathf.Min(r.ReadByte(), 3)); break; }
+            case M.Scene: { int k = r.ReadByte(); var e = FoeOf(r); var h = FoeOf(r); Game.I.Watch(k, e, h, r.ReadByte(), Mathf.Min(r.ReadByte(), Cinema.Last)); break; }
             case M.Votes: Game.ui.Skip(r.ReadByte(), r.ReadByte()); break;
             case M.Cut: if (Game.state == "cutscene" && Cinema.Shared) Game.cinema.Cut(); break;
             case M.Mimics: Game.world.Mimics(r.ReadUInt64()); break;
@@ -239,7 +239,7 @@ public class Friend : IHero
     public static void Write(BinaryWriter w, State s) { foreach (float f in new[] { s.pos.x, s.pos.y, s.pos.z, s.vel.x, s.vel.y, s.vel.z, s.yaw, s.phase, s.hp, s.max }) w.Write(f); w.Write((ushort)s.flags); }
     public void Write(BinaryWriter w) => Write(w, now);
     public void Set(State s) { bool back = !alive && (s.flags & 1) != 0; now = s; from = (s.pos - pos).sqrMagnitude > 16 ? s.pos : pos; k = 0; if (back) { model.Stop(); model.Dissolve(0); model.ResetCape(); } }
-    public void Move(string name, float dur) { model.Play(name, dur); if (name == "hit") model.motion.Jolt(-U.Dir(yaw), 1); moveT = 0; moveDur = Mathf.Max(.05f, dur); swing = name.StartsWith("attack") || name == "heavy"; }
+    public void Move(string name, float dur) { model.Play(name, dur); if (name == "hit") model.motion.Jolt(-U.Dir(yaw), 1); moveT = 0; moveDur = Mathf.Max(.05f, dur); swing = name.StartsWith("attack") || name.StartsWith("heavy"); }
     public void Look(BinaryReader r) { int tier = Mathf.Clamp(r.ReadByte(), 0, 4); string kind = r.ReadString(), el = r.ReadString(); int armor = Mathf.Clamp(r.ReadByte(), 0, 4); string skin = r.ReadString(); if (!Rpg.Weapons.ContainsKey(kind)) return; if (!Rpg.Elements.ContainsKey(el)) el = null; model.SetWeapon(tier, kind, el); model.SetArmor(armor); model.SetSkin(skin); Kind = kind; trail.SetColor(Tint = el != null ? Rpg.Elements[el].color : Rpg.Shade(kind, skin)); }
     /** While a scene moves this hero, what their machine says about the place does not count. */
     public void Puppet(float dt, Vector3 at, float y) { acted = true; pos = at; yaw = y; trail.Stop(); model.root.SetPositionAndRotation(at, Quaternion.Euler(0, y * Mathf.Rad2Deg, 0)); model.grounded = true; model.vy = 0; model.climbing = model.blocking = model.sprinting = false; model.Show(true); model.Locomotion(0); model.Update(dt); }
