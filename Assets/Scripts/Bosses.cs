@@ -4,9 +4,9 @@ public partial class Foes
 {
     void Advance(Foe e, float dt, float speed) { if (Up && ToHero(e, out var n) > e.radius + 2.5f) Steer(e, n.x, n.z, speed, dt); else Halt(e, dt); } // keeps coming while casting
     static Vector3 Ahead(Foe e, float k) => e.pos + U.Dir(e.yaw) * k;
-    void Fan(Foe e, string kind, int n, float spread, float speed, float mult, float scale, float r) { if (!Up) return; var from = Muzzle(e); var v = Aim(from, speed, 0, .5f); for (int i = 0; i < n; i++) Shoot(e, kind, from, Quaternion.Euler(0, (n > 1 ? i / (n - 1f) - .5f : 0) * spread * Mathf.Rad2Deg, 0) * v, mult, 0, r, scale).knock = 4; Fx.Burst(e.def.fx, from, null, 1.6f); Snd(kind == "iceshard" ? "ice_cast" : "fire_cast", e.pos); }
+    Proj[] Fan(Foe e, string kind, int n, float spread, float speed, float mult, float scale = 1.6f, float r = .3f, Color? c = null, string status = null, float knock = 4) { var all = new Proj[n]; if (!Up) return all; var from = Muzzle(e); var v = Aim(from, speed, 0, .5f); for (int i = 0; i < n; i++) { all[i] = Shoot(e, kind, from, Quaternion.Euler(0, (n > 1 ? i / (n - 1f) - .5f : 0) * spread * Mathf.Rad2Deg, 0) * v, mult, 0, r, scale, 5, c); all[i].knock = knock; all[i].status = status; } Fx.Burst(e.def.fx, from, c, 1.6f); Snd(kind switch { "iceshard" => "ice_cast", "web" => "swing", _ => "fire_cast" }, e.pos); return all; }
     /** A circle of small eruptions; skip leaves out that many as a way through. */
-    void RingOf(Foe e, Vector3 p, float R, int n, float delay = .8f, float spike = 2.2f, int skip = 0) { float a0 = Rnd(0, U.Tau); for (int i = 0; i < n - skip; i++) Lay(new Zone { e = e, pos = p + U.Dir(a0 + i * U.Tau / n) * R, radius = 1.3f, delay = delay, mult = .7f, remote = true, heavy = false, knock = 4, sound = null, spike = spike }); }
+    void RingOf(Foe e, Vector3 p, float R, int n, float delay = .8f, float spike = 2.2f, int skip = 0, string spikeFx = null, string status = null, Color? color = null) { float a0 = Rnd(0, U.Tau); for (int i = 0; i < n - skip; i++) Lay(new Zone { e = e, pos = p + U.Dir(a0 + i * U.Tau / n) * R, radius = 1.3f, delay = delay, mult = .7f, remote = true, heavy = false, knock = 4, sound = null, spike = spike, spikeFx = spikeFx, status = status, color = color ?? default, tint = color }); }
     void Sweep(Foe e, Attack def, float reach, float arc, float mult, Action<Zone> after) { TurnNow(e); Anim(e, "attack1", def.dur); var a = Begin(e, def, def.dur + .05f); a.turn = false; Lay(new Zone { e = e, pos = e.pos, shape = "cone", radius = reach, angle = arc * Deg, yaw = e.yaw, delay = def.dur / 2, mult = mult, atk = a, knock = 8, shake = .15f, sound = "swing_heavy", strike = after }); }
     static void Teleport(Foe e, Vector3 to) { e.pos = e.prev = to; e.body.vel = e.mv = Vector3.zero; }
     /** Where the boss can land near p. */
@@ -74,7 +74,7 @@ public partial class Foes
     /** Takes off, hangs above the hero and dives onto a marked circle, two or three times. */
     void Flight(Foe e, Attack def)
     {
-        int n = e.phase > 2 ? 3 : 2, done = 0; string s = "up"; float t = 0, y0 = e.pos.y; var to = e.pos; Anim(e, "roar", 1.4f); Snd("boss_roar", e.pos, .5f);
+        int n = e.def.heir != null || e.type == "unbound" ? 1 + e.phase : e.phase > 2 ? 3 : 2, done = 0; string s = "up"; float t = 0, y0 = e.pos.y; var to = e.pos; Anim(e, "roar", 1.4f); Snd("boss_roar", e.pos, .5f);
         var a = Begin(e, def, 1e9f, (at, dt) =>
         {
             t += dt; ref var v = ref e.body.vel;
@@ -86,7 +86,7 @@ public partial class Foes
             else if (s == "aim") { if (t < .7f) { e.mv *= .85f; v.y = Mathf.Sin(t * 9) * .4f; } else { float left = Mathf.Max(1 - t, dt); e.mv = (to - e.pos).Y(0) / left; v.y = (to.y + .1f - e.pos.y) / left; e.yaw = U.Yaw(to - e.pos); } }
             else { Halt(e, dt); if (done < n && t > .55f) { s = "up"; t = 0; } }
         });
-        a.turn = false; a.air = e.body.flying = true; e.body.vel.y = 6; Fx.Burst("dust", e.pos, null, 2, default, 24);
+        e.cds[def.name] = time + def.cd + 6; a.turn = false; a.air = e.body.flying = true; e.body.vel.y = 6; Fx.Burst("dust", e.pos, null, 2, default, 24);
     }
 
     // ---------------------------------------------------------------- lava that stays on the ground for a while and sets heroes on fire

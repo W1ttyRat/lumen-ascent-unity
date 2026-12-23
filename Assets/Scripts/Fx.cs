@@ -12,7 +12,7 @@ public static class Fx
         public void Draw() { if (dirty) { buf.SetData(data); dirty = false; } if (time < until) Graphics.RenderPrimitives(new RenderParams(mat) { worldBounds = Everywhere }, MeshTopology.Triangles, 6, data.Length); }
     }
     public static readonly Bounds Everywhere = new(Vector3.zero, Vector3.one * 2000);
-    static Batch add, alp; public static float time = 1; static Transform root; static PropLibrary lib; static GraphicsBuffer seeds, nums; static Material ambient, numMat; struct Num { public Vector4 a0, a1, a2, a3; } static readonly Num[] numData = new Num[192]; static int numHead; static float numUntil, side = 1; static bool numDirty;
+    static Batch add, alp; public static float time = 1; static Transform root; public static Transform Root => root; static PropLibrary lib; static GraphicsBuffer seeds, nums; static Material ambient, numMat; struct Num { public Vector4 a0, a1, a2, a3; } static readonly Num[] numData = new Num[192]; static int numHead; static float numUntil, side = 1; static bool numDirty;
     public static Material Mat(string n) => new(Shader.Find("Lumen/Fx" + n)); public static Texture2D Tex(string n) => Array.Find(lib.textures, t => t.name.StartsWith(n)); public static Mesh FxMesh(string n) => Array.Find(lib.props, p => p.name == n).mesh;
     public static Material PropMat(string n) => Array.Find(lib.props, p => p.name == n).material;
     static float R(float a, float b) => a + (b - a) * Random.value;
@@ -198,17 +198,18 @@ public static class Fx
     // ---------------------------------------------------------------- things that fly
     public class Shot
     {
-        static readonly Dictionary<string, Color> Colors = new() { ["arrow"] = new(.7f, .7f, .65f), ["fireball"] = Fire, ["iceshard"] = Ice, ["lumenwave"] = Cyan, ["dawnarrow"] = Cyan, ["rock"] = Stone }; static readonly Dictionary<string, float> Steps = new() { ["arrow"] = .12f, ["fireball"] = .085f, ["iceshard"] = .09f, ["lumenwave"] = .055f, ["dawnarrow"] = .07f, ["rock"] = .13f };
+        static readonly Dictionary<string, Color> Colors = new() { ["arrow"] = new(.7f, .7f, .65f), ["fireball"] = Fire, ["iceshard"] = Ice, ["lumenwave"] = Cyan, ["dawnarrow"] = Cyan, ["rock"] = Stone, ["web"] = new(.85f, .9f, .92f), ["planet"] = new(.4f, .1f, 1) }; static readonly Dictionary<string, float> Steps = new() { ["arrow"] = .12f, ["fireball"] = .085f, ["iceshard"] = .09f, ["lumenwave"] = .055f, ["dawnarrow"] = .07f, ["rock"] = .13f, ["web"] = .16f, ["planet"] = .1f };
         public readonly GameObject go; readonly Transform spinner; readonly string kind; readonly Color c; readonly float sc; Vector3 last; float acc, age; Lamp lamp; Material own; readonly int net;
         public Shot(string k, Vector3 p, Color? color = null, float scale = 1)
         {
-            kind = k; c = color ?? Colors[k]; sc = scale; go = new GameObject(k); go.transform.SetParent(root); go.transform.position = last = p; go.transform.localScale = Vector3.one * scale; spinner = new GameObject("spin").transform; spinner.SetParent(go.transform, false); var mesh = k == "iceshard" ? Icicle() : FxMesh(k); GameObject Piece(Material m) => New(k, mesh, m, spinner);
+            kind = k; c = color ?? Colors[k]; sc = scale; go = new GameObject(k); go.transform.SetParent(root); go.transform.position = last = p; go.transform.localScale = Vector3.one * scale; spinner = new GameObject("spin").transform; spinner.SetParent(go.transform, false); var mesh = k == "iceshard" ? Icicle() : k is "web" or "planet" ? Prop.Ball : FxMesh(k); GameObject Piece(Material m) => New(k, mesh, m, spinner);
             if (k is "arrow" or "rock") { var g = Piece(PropMat(k)); var r = g.GetComponent<MeshRenderer>(); r.shadowCastingMode = ShadowCastingMode.On; r.receiveShadows = true; }
             else if (k == "lumenwave") { own = Mat("Wave"); own.SetVector("_Col", Full(c, 2.1f)); Piece(own).transform.localRotation = Quaternion.Euler(0, 0, -.12f * Mathf.Rad2Deg); foreach (var (a, s, z) in new[] { (.5f, .72f, -.12f), (-.75f, .6f, -.2f) }) { var t = Piece(own).transform; t.SetLocalPositionAndRotation(new Vector3(0, 0, z), Quaternion.Euler(0, 0, a * Mathf.Rad2Deg)); t.localScale = Vector3.one * s; } }
             else if (k == "dawnarrow") { own = new Material(PropMat(k)); own.SetColor("_Color", Color.black); own.SetColor("_Emission", Color.Lerp(Full(c, 2.6f), new Color(2.4f, 2.4f, 2.4f), .3f).gamma); Piece(own); }
-            else if (k == "iceshard") { own = new Material(PropMat("rock")); own.SetColor("_Color", new Color(.75f, .93f, 1)); own.SetColor("_Emission", new Color(.45f, 1.3f, 2)); Piece(own); }
+            else if (k == "iceshard") { own = new Material(PropMat("rock")); own.SetColor("_Color", new Color(.75f, .93f, 1)); own.SetColor("_Emission", color is { } dye ? (dye * 1.8f).gamma : new Color(.45f, 1.3f, 2)); Piece(own); }
+            else if (k is "web" or "planet") { own = Mat("Big"); own.SetInt("_Mode", k == "web" ? 15 : 10); own.SetVector("_Col", c * .7f); own.SetFloat("_ZWrite", 1); own.renderQueue = 2900; Prop.Paint(own, Random.Range(0, 4)); Piece(own).transform.localScale = Vector3.one * (k == "web" ? .13f : .3f); }
             else { own = Mat("Ball"); own.SetVector("_Col", c * 3); own.SetInt("_ZWrite", 1); Piece(own); }
-            shots.Add(this); if (k is not ("arrow" or "rock" or "iceshard")) { lamp = lights.Find(l => l.owner == null && l.l.intensity < 2); if (lamp != null) lamp.owner = this; } if (Net.rec) net = Net.Shot(this, k, p, color, scale);
+            shots.Add(this); if (k is not ("arrow" or "rock" or "iceshard" or "web")) { lamp = lights.Find(l => l.owner == null && l.l.intensity < 2); if (lamp != null) lamp.owner = this; } if (Net.rec) net = Net.Shot(this, k, p, color, scale);
         }
         public void MoveTo(Vector3 p) { var d = p - go.transform.position; go.transform.position = p; if (d.sqrMagnitude > 1e-8f) go.transform.rotation = Quaternion.LookRotation(d); }
         public void Destroy() { if (net != 0) Net.ShotEnd(net); shots.Remove(this); if (lamp != null) { lamp.owner = null; lamp.k = lamp.l.intensity = 0; } UnityEngine.Object.Destroy(go); if (own) UnityEngine.Object.Destroy(own); }
