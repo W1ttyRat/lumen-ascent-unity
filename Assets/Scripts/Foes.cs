@@ -13,7 +13,7 @@ public class Move { public Attack def; public float t, dur, wind, w; public int 
 public class Foe
 {
     public string type, state = "idle", token, last; public Kind def; public FoeModel model; public int level, phase = 1, xp, gold, drops = 1, spawn = -1; public readonly Body body = new(); public Vector3 pos { get => body.pos; set => body.pos = value; }
-    public int id; public IHero prey, dare; public float dareT; public bool guard, guarding, champion; public Vector3 seenFrom, seenTo; public float seen = 1, bob, blinkT = 2, yaw, homeYaw, hp, maxHp, full, damage, armor, height, radius, patrol, t, stateDur, cool, poise, maxPoise, poiseT, vulnerable = 1, losT, detour, detourT, blocked, wanderT, barT, barHp = 1, dead, rest = 1, wait, stalk, away, burnT, burnD, burnN, chillT, iceT, speed, planT, stepT, roarT, vyaw, lean, bank, hop, fwd, step, sink, sinkFrom, sinkTo; public int side = 1, same;
+    public int id; public IHero prey, dare; public float dareT, preyT; public bool guard, guarding, champion; public Vector3 seenFrom, seenTo; public float seen = 1, bob, blinkT = 2, yaw, homeYaw, hp, maxHp, full, damage, armor, height, radius, patrol, t, stateDur, cool, poise, maxPoise, poiseT, vulnerable = 1, losT, detour, detourT, blocked, wanderT, barT, barHp = 1, dead, rest = 1, wait, stalk, away, burnT, burnD, burnN, chillT, iceT, speed, planT, stepT, roarT, vyaw, lean, bank, hop, fwd, step, sink, sinkFrom, sinkTo; public int side = 1, same;
     public bool alive = true, hidden, active, summoned, asleep, los, brood, pendingPhase, isBoss, quick, landed; public (float half, float mult, bool heavy, float knock)? ram; public Vector3 home, wander, mv, kb, prev; public Move atk; public Attack plan; public readonly Dictionary<string, float> cds = new(); public Vector3 Mid => pos.Up(Mathf.Min(height * .55f, 2)); public string name => def.name;
     public void Sync() => model.root.SetPositionAndRotation(pos.Up(hop - sink), Quaternion.Euler(lean * Mathf.Rad2Deg, vyaw * Mathf.Rad2Deg, bank * Mathf.Rad2Deg));
     public void Settle() { vyaw = yaw; lean = bank = hop = fwd = 0; Sync(); }
@@ -339,11 +339,21 @@ public partial class Foes
         int n = 0; foreach (var e in list) if (e.alive && !e.hidden && !e.OutOfReach && U.Flat(e.pos, h.pos) < r + e.radius && Mathf.Abs(e.pos.y - h.pos.y) < 8) { n++; if (Net.Client) continue; e.dare = h; e.dareT = time + sec; if (e.atk == null) e.prey = h; if (!e.isBoss && e.state is "idle" or "return" or "notice") { Set(e, "chase"); e.blocked = 0; } }
         if (Net.Client && n > 0) Net.Taunt(r, sec); return n;
     }
-    /** Each enemy goes for the nearest hero and sticks with that choice while attacking. */
+    /** Whoever fights goes for one hero for some seconds or a whole attack, then chooses anew: near ones are likelier, but nobody is safe behind a friend. A dare decides for them. */
     void Pick(Foe e)
     {
-        if (Game.heroes.Count > 1 && (e.atk == null || e.prey is not { alive: true })) { IHero b = null; float bd = 1e9f; foreach (var h in Game.heroes) { if (!h.alive) continue; float d = (h.pos - e.pos).sqrMagnitude * (h == e.prey ? .5f : 1); if (d < bd) { bd = d; b = h; } } e.prey = time < e.dareT && e.dare is { alive: true } ? e.dare : b ?? e.prey; }
+        bool gone = e.prey is not { alive: true }; if (Game.heroes.Count > 1 && (e.atk == null || gone))
+        {
+            if (time < e.dareT && e.dare is { alive: true }) { e.prey = e.dare; e.preyT = 0; }
+            else if (gone || time > e.preyT) { bool fights = e.state is "chase" or "circle" or "recover" or "fight"; e.prey = Choose(e, fights) ?? e.prey; e.preyT = fights ? time + Rnd(2.5f, 5) : 0; }
+        }
         P = Game.heroes.Count > 1 ? e.prey ?? Game.player : Game.player;
+    }
+    IHero Choose(Foe e, bool any)
+    {
+        IHero near = null; float bd = 1e9f; foreach (var h in Game.heroes) if (h.alive) { float d = (h.pos - e.pos).sqrMagnitude; if (d < bd) { bd = d; near = h; } }
+        float far = e.isBoss ? 60 : e.def.sight * 1.2f; IEnumerable<(IHero, float)> Seen() { foreach (var h in Game.heroes) { float d = Vector3.Distance(h.pos, e.pos); if (h.alive && d < far && Mathf.Abs(h.pos.y - e.pos.y) < 9) yield return (h, (h == e.prey ? .6f : 1) / (6 + d)); } }
+        return any ? Weighted(Seen()) ?? near : near;
     }
     /** The hunt's prey: bigger, tougher and marked. */
     public Foe Champion(int spawn) { var e = list.Find(x => x.spawn == spawn && x.alive); if (e != null && !e.champion) { e.champion = true; e.full *= 1.9f; e.maxHp = e.hp = Mathf.Round(e.maxHp * 1.9f); e.height *= 1.3f; e.model.root.localScale *= 1.3f; } return e; }

@@ -6,15 +6,15 @@ public partial class Player
     static readonly Color Frost = U.Hex(0x7fd8ff), Ember = U.Hex(0xff8a30); Rpg Rules => Game.rpg; Color Own => Rules.cls.color; bool Is(string id) => action?.id == id;
     static string Voice(string id) => id switch { "arrow" => "arrow_shoot", "challenge" => "boss_roar", "ram" => "swing_heavy", "dome" or "sanctuary" or "dawn" => "aegis", "mountain" => "jump", "comet" or "moths" => "fire_cast", "stillness" => "ice_cast", "blink" => "dodge", "starfall" => "nova", "mend" => "wave", _ => id };
     /** How far an ability looks for an enemy to turn to; 0 for those that need none. */
-    static float Sight(string id) => id switch { "arrow" => 42, "wave" => 24, "comet" => 30, "starfall" => 26, "ram" => 14, "mountain" => 13, _ => 0 };
+    static float Sight(string id) => id switch { "arrow" => 42, "wave" => 24, "comet" => 17, "starfall" => 15, "ram" => 14, "mountain" => 13, _ => 0 };
 
     // ---------------------------------------------------------------- weapons that throw
     void Throw(Swing s, float power, bool heavy, bool fin)
     {
-        var a = action; int n = kind.count + (fin && kind.count > 1 ? 2 : 0); float mult = s.mult * kind.mult * (1 + 1.3f * power), big = kind.size * (fin ? 1.35f : 1) * (1 + .5f * power);
+        var a = action; int n = kind.count + (fin && kind.count > 1 ? 2 : 0); float cost = kind.cost * (heavy ? 1.5f + power * 2 : 1); bool dry = energy < cost; if (kind.cost > 0) energy = Mathf.Max(0, energy - cost); float mult = s.mult * kind.mult * (1 + 1.3f * power) * (dry ? .35f : 1), big = kind.size * (fin ? 1.35f : 1) * (1 + .5f * power) * (dry ? .6f : 1); // without energy only a spark is left
         for (int i = 0; i < n; i++)
         {
-            var w = Loose(kind.shot, a.target, (i - (n - 1) / 2f) * kind.spread, mult, kind.speed, kind.reach, .55f + big * .4f, big, Tint); w.how = heavy ? "heavy" : "shot"; w.knock = s.knock * kind.knock; w.stagger = s.stagger * kind.stagger; w.element = element; w.fin = fin; w.home = kind.home; w.prey = a.target; w.gain = (heavy ? 5 : 3) / (float)kind.count; w.mend = kind.mend; if (kind.blast > 0) { w.blast = kind.blast * (fin ? 1.4f : 1) * (1 + .4f * power); w.share = .4f; } if (kind.home > 0 && !Valid(w.prey)) w.home = 0;
+            var w = Loose(kind.shot, a.target, (i - (n - 1) / 2f) * kind.spread, mult, kind.speed, kind.reach, .55f + big * .4f, big, Tint); w.how = heavy ? "heavy" : "shot"; w.knock = s.knock * kind.knock; w.stagger = s.stagger * kind.stagger; w.element = element; w.fin = fin; w.home = kind.home; w.prey = a.target; w.gain = kind.cost > 0 ? 0 : (heavy ? 5 : 3) / (float)kind.count; w.mend = kind.mend; if (kind.blast > 0 && !dry) { w.blast = kind.blast * (fin ? 1.4f : 1) * (1 + .4f * power); w.share = .4f; } if (kind.home > 0 && !Valid(w.prey)) w.home = 0;
         }
         hitStop = 0; Fx.Shake(s.shake * .5f, .12f);
     }
@@ -46,7 +46,7 @@ public partial class Player
             case "blink": Blink(r, m); break;
             case "starfall":
                 {
-                    var c = Valid(t) ? t.pos : pos + U.Dir(yaw) * 10; int n = r > 0 ? 18 : 12; void Star(Vector3 p, float k, float size, float burst) { p.y = phys.Ground(p.x, p.z, c.y + 3); var up = phys.Ray(p.Up(1), Vector3.up, 13); var w = Loose("fireball", null, 0, m * k, 30, 40, .5f, size, Own, p.Up(up.any ? Mathf.Max(3, up.dist) : 14), new Vector3(.12f, -1, .05f).normalized); w.falls = true; w.blast = burst; w.share = 1; }
+                    var c = Valid(t) ? t.pos : pos + U.Dir(yaw) * 8; int n = r > 0 ? 18 : 12; void Star(Vector3 p, float k, float size, float burst) { p.y = phys.Ground(p.x, p.z, c.y + 3); var up = phys.Ray(p.Up(1), Vector3.up, 13); var w = Loose("fireball", null, 0, m * k, 30, 40, .5f, size, Own, p.Up(up.any ? Mathf.Max(3, up.dist) : 14), new Vector3(.12f, -1, .05f).normalized); w.falls = true; w.blast = burst; w.share = 1; }
                     for (int i = 0; i < n; i++) { float a = i * 2.4f, q = Mathf.Sqrt((i + .5f) / n) * 5; int k = i; later.Add((.1f + i * 2f / n, () => Star((Valid(t) && k % 3 == 0 ? t.pos : c) + U.Dir(a) * (k % 3 == 0 ? q * .3f : q), 1, .8f, r > 1 ? 3 : 2.1f))); } if (r > 2) later.Add((2.5f, () => Star(Valid(t) ? t.pos : c, 4, 2.2f, 5.5f))); Fx.Burst("sky", pos, Own); Fx.Mark(2, c.Y(phys.Ground(c.x, c.z, c.y + 1)), 5.5f, 2.8f, Own, 1.2f); break;
                 }
             case "mend": Send("mend", 16, heal, r > 1 ? 8 : 0, r + (Rules.Sum("mercy") > 0 ? 10 : 0)); if (Rules.Sum("kindle") > 0) Send("shield", 16, Rules.Sum("kindle"), 0, 0); Fx.Burst("dawnlight", pos, Own, .8f); if (r > 2) F.DamageRadius(pos, 7, m, new Blow { knock = 4, kind = "nova" }); break;
@@ -59,7 +59,7 @@ public partial class Player
         }
         return true;
     }
-    void Comet(Foe t, float off, float m, int r, float size = 1) { var w = Loose("fireball", t, off, m * .4f, 27, 34, .8f, size * 1.15f, Own); w.blast = (r > 0 ? 4.8f : 3.2f) * Mathf.Sqrt(size); w.share = 2; w.burns = r > 2 ? m * .16f : 0; }
+    void Comet(Foe t, float off, float m, int r, float size = 1) { var w = Loose("fireball", t, off, m * .4f, 25, 18, .8f, size * 1.15f, Own); w.blast = (r > 0 ? 4.8f : 3.2f) * Mathf.Sqrt(size); w.share = 2; w.burns = r > 2 ? m * .16f : 0; }
     /** The farthest place in reach where there is floor; gaps are stepped over, walls are not. */
     void Blink(int r, float m)
     {
