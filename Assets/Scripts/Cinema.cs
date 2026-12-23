@@ -1,33 +1,35 @@
-// The scenes that take the camera: the Moss King's entrance and end, the timing ring before an execution, and the four executions.
+// The scenes that take the camera: how bosses enter and end, the timing ring before an execution, and the four executions. The finishing moves are in Fatality.cs, the scenes of the last fight in Duel.cs.
 using System; using System.Collections.Generic; using UnityEngine; using Random = UnityEngine.Random;
-public class Cinema
+public partial class Cinema
 {
     class Shot { public float dur, h0, h1, fov, speed = 1; public string on; public Vector3 a, b; public (float t, string cue)[] cues; }
     static Shot S(float dur, string on, Vector3 a, Vector3 b, float h0, float h1, float fov, float speed, params (float, string)[] cues) => new() { dur = dur, on = on, a = a, b = b, h0 = h0, h1 = h1, fov = fov, speed = speed, cues = cues };
-    // Boss shots are measured in boss heights, hero shots in metres: toward the other one, sideways, up.
-    static readonly Shot[] Wake = { S(2.8f, "boss", new(.8f, .45f, .08f), new(1.15f, .25f, .3f), .2f, .65f, 40, 1, (0, "climb"), (.1f, "crumble"), (1.4f, "crumble")), S(1.7f, "hero", new(2.7f, .8f, 1.45f), new(2, .45f, 1.6f), 1.45f, 1.55f, 36, 1), S(3.3f, "boss", new(1.7f, -.6f, .1f), new(1.35f, -.35f, .15f), .6f, .72f, 48, 1, (.25f, "roar")) };
-    static readonly Shot[] Fall = { S(2, "boss", new(.85f, .5f, .7f), new(1, .25f, .6f), .78f, .7f, 38, .35f, (0, "blow")), S(2.1f, "boss", new(1.6f, -.7f, .12f), new(1.4f, -.5f, .2f), .45f, .2f, 48, 1, (.7f, "fall"), (1.6f, "burst")), S(1.6f, "boss", new(1.1f, .7f, .4f), new(1.5f, 1, .9f), .15f, .15f, 44, 1, (.1f, "fallen")), S(2.8f, "hero", new(2, .9f, .7f), new(2.7f, .5f, 1.2f), 1.2f, 1.35f, 40, 1, (.3f, "triumph")) };
-    Shot[] shots; int n, cue; float t, climb; bool dying; Foe e; Action done; Vector3 f, s, cam, look; Finish fin; public Dial dial;
+    // Boss shots are measured in boss heights, hero shots in metres: toward the other one, sideways, up. The shots are in Shots.cs.
+    Shot[] shots; int n, cue; float t, climb, drop, height, form, silk; Prop strand; Vector3 knot; Action<float> show; bool dying; Foe e; Action done; Vector3 f, s, cam, look; Finish fin; public Dial dial;
     public class Dial { public const float Turn = 1.7f, Arc = 42; public float from, angle, rest; public string state = "run"; public void Step(float dt, bool press) { if (state != "run") return; angle += 360 / Turn * dt; if (press) state = angle >= from && angle <= from + Arc ? "hit" : "miss"; else if (angle >= 360) state = "miss"; } }
-    Action<bool> dialDone; static Player P => Game.player; static bool Skip => Game.input.Pressed("jump") || Game.input.Pressed("pause"); public bool Finishing => fin != null;
+    Action<bool> dialDone; static Player P => Game.player; static bool Skip => Game.input.Pressed("jump") || Game.input.Pressed("pause"); public bool Finishing => fin != null || show != null;
 
-    void Play(Foe b, Shot[] what, bool death, Action fn) { e = b; shots = what; dying = death; done = fn; n = cue = 0; t = climb = 0; f = (P.pos - b.pos).Y(0); f = f.sqrMagnitude > .01f ? f.normalized : U.Dir(b.yaw); s = new Vector3(-f.z, 0, f.x); if (!death) { b.yaw = U.Yaw(f); b.Settle(); } Aim(0); }
-    public void Entrance(Foe b, Action fn) => Play(b, Wake, false, fn); public void Death(Foe b, Action fn) => Play(b, Fall, true, fn);
+    void Play(Foe b, Shot[] what, bool death, Action fn) { e = b; shots = what; dying = death; done = fn; n = cue = 0; t = climb = drop = form = silk = 0; f = (P.pos - b.pos).Y(0); f = f.sqrMagnitude > .01f ? f.normalized : U.Dir(b.yaw); s = new Vector3(-f.z, 0, f.x); if (!death) { b.yaw = U.Yaw(f); b.Settle(); } Aim(0); }
+    public void Entrance(Foe b, Action fn) => Play(b, Wakes[b.type], false, fn); public void Death(Foe b, Action fn) => Play(b, Falls[b.type], true, fn);
     void Burst(string k, float scale, float up = .2f) => Fx.Burst(k, e.pos.Up(up), null, scale); void Snd(string k, float v = 1, float r = 1) => Game.sound.Play(k, v, e.pos, r);
     void Cue(string c)
     {
         switch (c)
         {
-            case "climb": e.hidden = false; e.model.Show(true); climb = 1.8f; e.model.Play("spawn", 2.6f); Burst("dust", 2.5f); Snd("slam", .6f); Fx.Shake(.25f, 1.9f); break;
-            case "crumble": Snd("stone_crumble"); Burst("stone", 1.4f); break; case "roar": e.model.Play("roar", 2.6f); Snd("boss_roar"); Burst("dust", 3); Burst("stone", 2.5f, e.height * .5f); Fx.Shake(.45f, 1.6f); break;
-            case "blow": Burst("stone", 2, e.height * .5f); Fx.Shake(.5f, .6f); break; case "fall": Snd("slam"); Burst("dust", 3); Fx.Shake(.6f, .8f); break; case "burst": Snd("stone_crumble"); Burst("stone", 3, e.height * .2f); Fx.Shake(.3f, .6f); break;
+            case "climb": Arrive(); climb = 1.8f; e.model.Play("spawn", 2.6f); Burst("dust", 2.5f); Snd("slam", .6f); Fx.Shake(.25f, 1.9f); break;
+            case "crumble": Snd("stone_crumble"); Burst("stone", 1.4f); break; case "roar": e.model.Play("roar", 2.6f); Snd("boss_roar"); Burst("dust", 3); Burst(e.def.fx, 2.5f, e.height * .5f); Fx.Shake(.45f, 1.6f); break;
+            case "blow": Burst(e.def.fx, 2, e.height * .5f); Fx.Shake(.5f, .6f); break; case "fall": Snd("slam"); Burst("dust", 3); Fx.Shake(.6f, .8f); break; case "burst": Snd(e.type switch { "mossking" or "scorpion" or "medusa" => "stone_crumble", "jotunn" => "ice_hit", "kitsune" => "nova", "broodmother" => "enemy_death_big", _ => "explosion" }); Burst(e.def.fx, 3, e.height * .2f); Fx.Shake(.3f, .6f); break;
+            case "rift": Arrive(); form = 1; e.model.Play("spawn", 2.6f); e.model.Dissolve(1); Snd("nova", .7f); Burst("magic", 4, e.height * .6f); Burst("nova", 2, e.height * .5f); Fx.Shake(.2f, 1.2f); break; // out of thin air
+            case "thread": Arrive(); e.model.Play("spawn", 4.2f); silk = .001f; Snd("growl_wraith", .7f); break; case "crack": Snd("ice_hit"); Burst("ice", 1.6f); break; case "slam": e.model.Play("slam", 1.4f); drop = .7f; height = 0; break; case "drop": Arrive(); e.model.Play("slam", 3.4f); drop = 1.7f; height = 22; break;
+            case "flame": Snd("fire_cast"); Fx.Burst("nova", e.pos.Up(e.height * .6f), e.def.color, 1.6f); Fx.Burst("magic", e.pos.Up(e.height * .6f), e.def.color, 3, default, 60); break;
             case "triumph": P.model.Play("levelup", 1.8f); break; case "fallen": Game.ui.Banner(e.name + " has fallen"); break;
         }
     }
-    void End() { if (!dying) { e.hidden = false; e.model.Show(true); e.model.Dissolve(0); e.Sync(); e.t = e.stateDur - 2; P.TakeCamera(e, 1); } shots = null; var fn = done; done = null; fn(); }
+    void Arrive() { e.hidden = false; e.model.Show(true); }
+    void End() { strand?.Hide(); if (!dying) { e.hidden = false; e.model.Show(true); e.model.Dissolve(0); e.Sync(); e.t = e.stateDur - 2; P.TakeCamera(e, 1); } shots = null; var fn = done; done = null; fn(); }
     void Aim(float k)
     {
-        var x = shots[n]; bool own = x.on == "boss"; float m = own ? e.height : 1, side = own ? 1 : -1; var b = own ? e.pos : P.pos; Vector3 At(Vector3 o) => b + f * (o.x * m * side) + s * (o.y * m) + Vector3.up * (o.z * m); cam = Vector3.Lerp(At(x.a), At(x.b), k); float h = Mathf.Lerp(x.h0, x.h1, k); look = own ? e.pos.Up(h * e.height) : b.Up(h); Place(x.fov, .8f);
+        var x = shots[n]; bool own = x.on == "boss"; float m = own ? e.height : 1, side = own ? 1 : -1; var b = own ? e.pos : P.pos; Vector3 At(Vector3 o) => b + f * (o.x * m * side) + s * (o.y * m) + Vector3.up * (o.z * m); cam = Vector3.Lerp(At(x.a), At(x.b), k); float h = Mathf.Lerp(x.h0, x.h1, k); if (x.on == "hero") look = b.Up(h); else { look = dying || !e.model.root ? e.pos : e.model.root.position; look.y = Mathf.Max(look.y, e.pos.y) + h * e.height; } Place(x.fov, .8f);
     }
     /** Puts the camera at cam, looking at look, in front of any wall between the two. */
     void Place(float fov, float min) { var d = cam - look; float l = d.magnitude; d /= l; var h = Game.phys.Ray(look, d, l + .3f, true); if (h.any) cam = look + d * Mathf.Max(min, h.dist - .3f); cam.y = Mathf.Max(cam.y, Game.phys.HeightAt(cam.x, cam.z) + .3f); var c = Game.cam; c.transform.position = cam + (Game.settings.shake ? Fx.shake : Vector3.zero); c.transform.LookAt(look); c.fieldOfView = fov; }
@@ -40,8 +42,11 @@ public class Cinema
             P.Hold(dt, e.pos); e.model.Update(dt * .3f); Game.ui.Dial(dial); if (dial.state != "run") { if ((dial.rest -= dt) > 0) return .3f; bool ok = dial.state == "hit"; dial = null; Game.ui.Dial(null); dialDone(ok); return .3f; }
             dial.Step(dt, Game.input.Pressed("jump")); if (dial.state == "run") return .3f; bool hit = dial.state == "hit"; dial.rest = hit ? .3f : .6f; Game.sound.Play(hit ? "crit" : "block"); if (hit) Fx.Shake(.3f, .25f); return .3f;
         }
-        if (fin != null) { fin.Update(dt); return fin?.slowNow ?? 1; } if (shots == null) return 1; if (Skip) { End(); return 1; } t += dt; var x = shots[n]; while (cue < x.cues.Length && t >= x.cues[cue].t) Cue(x.cues[cue++].cue);
-        if (e.model.root) e.model.root.position = e.pos; if (climb > 0) { climb -= dt; e.model.root.position = e.pos.Up(-e.height * 1.15f * Mathf.Pow(Mathf.Max(0, climb / 1.8f), 1.6f)); if (Random.value < dt * 14) Burst("stone", 1.6f); }
+        if (show != null) { show(dt); return 1; } if (fin != null) { fin.Update(dt); return fin?.slowNow ?? 1; } if (shots == null) return 1; if (Skip) { End(); return 1; } t += dt; var x = shots[n]; while (cue < x.cues.Length && t >= x.cues[cue].t) Cue(x.cues[cue++].cue);
+        if (e.model.root) e.model.root.position = e.pos; if (climb > 0) { climb -= dt; e.model.root.position = e.pos.Up(-e.height * 1.15f * Mathf.Pow(Mathf.Max(0, climb / 1.8f), 1.6f)); if (Random.value < dt * 14) Burst(e.def.fx, 1.6f); }
+        if (drop > 0) { drop -= dt; float u = Mathf.Max(0, drop / 1.7f); e.model.root.position = e.pos.Up(height * u * (2 - u)); if (drop <= 0) { Snd("slam"); Snd("explosion"); Burst("dust", 3); Burst(e.def.fx, 2.5f); Fx.Shake(.7f, .8f); } }
+        if (silk > 0) { silk += dt; float up = Mathf.Pow(Mathf.Max(0, silk - 3.1f), 2) * 22; if (up == 0 && e.model.muzzle) knot = e.model.muzzle.position; strand ??= new Prop("thread", 0, 0); strand.on = up < 44; strand.pos = knot.Up(up); strand.to = knot.Up(45); strand.Draw(dt); } // she comes down on it; once she stands it snaps
+        if (form > 0) { form = Mathf.Max(0, form - dt / 1.7f); e.model.Dissolve(form); if (Random.value < dt * 10) Burst("magic", 1.6f, e.height * Random.value); }
         P.Hold(dt * x.speed, e.pos); Game.foes.Update(dt * x.speed); foreach (var o in Game.foes.list) if (o.alive && !o.asleep && !o.hidden) { o.model.Locomotion(0); o.model.Update(dt); } Aim(U.Smooth(0, 1, Mathf.Min(1, t / x.dur))); if (t >= x.dur) { n++; t = cue = 0; if (n >= shots.Length) End(); } return x.speed;
     }
     public void Timing(Foe b, Action<bool> fn) { e = b; dialDone = fn; dial = new Dial { from = 110 + Random.value * 195 }; Game.sound.Play("aegis", .5f); }
