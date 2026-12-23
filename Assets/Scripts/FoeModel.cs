@@ -5,7 +5,13 @@ public class FoeModel
     public readonly Motion motion; public readonly Rig rig; public readonly float height, radius; readonly SkinnedMeshRenderer[] skins; readonly Material[] mats; readonly RigData.Clip idle; readonly RigData.Clip[] loco; readonly float[] P, Q, prev; RigData.Clip act; string name; float t, dur = 1, prevW, since, speed, target, phase, time, flash, glow = 1, upper; bool hold;
     public FoeModel(string type)
     {
-        rig = new Rig("foe-" + type, type); height = rig.data.height; radius = rig.data.radius; P = rig.Pose(); Q = rig.Pose(); prev = rig.Pose(); skins = Array.ConvertAll(rig.data.parts, p => rig.Skin(p)); mats = Array.ConvertAll(skins, s => s.material); idle = rig.data.Find("idle"); loco = Array.FindAll(rig.data.clips, c => c.name == "loco"); time = UnityEngine.Random.value * 20; motion = new Motion(rig, false) { weight = Mathf.Clamp(2.4f / height, .55f, 1) };
+        rig = new Rig("foe-" + type, type); height = rig.data.height; radius = rig.data.radius; P = rig.Pose(); Q = rig.Pose(); prev = rig.Pose(); skins = Array.ConvertAll(rig.data.parts, p => rig.Skin(p)); mats = Array.ConvertAll(skins, s => s.material); if (type == "kitsune") mats = Fur(skins[0], mats); idle = rig.data.Find("idle"); loco = Array.FindAll(rig.data.clips, c => c.name == "loco"); time = UnityEngine.Random.value * 20; motion = new Motion(rig, false) { weight = Mathf.Clamp(2.4f / height, .55f, 1) };
+    }
+    /** Real fur instead of a pattern on the skin: the body is drawn once more for every layer of hair. Unity lays each further material over the same mesh. */
+    static Material[] Fur(SkinnedMeshRenderer s, Material[] rest)
+    {
+        const int N = 30; var coat = new Material[N]; for (int i = 0; i < N; i++) { var m = coat[i] = Fx.Mat("Fur"); m.SetVector("_Hot", rest[0].GetVector("_Hot")); m.SetVector("_Hot2", rest[0].GetVector("_Hot2")); m.SetFloat("_H", i / (N - 1f)); m.renderQueue = 2001 + i; if (i > 0) foreach (var pass in new[] { "ShadowCaster", "DepthOnly", "DepthNormals" }) m.SetShaderPassEnabled(pass, false); }
+        UnityEngine.Object.Destroy(rest[0]); s.sharedMaterials = coat; var b = s.localBounds; b.Expand(.5f); s.localBounds = b; var all = new Material[N + rest.Length - 1]; coat.CopyTo(all, 0); Array.Copy(rest, 1, all, N, rest.Length - 1); return all;
     }
     public Transform root => rig.root; public Transform muzzle => rig.muzzle; public bool Has(string n) => rig.data.Find(n) != null;
     public void Play(string move, float d, float late = 0) { var c = rig.data.Find(move); if (c == null) return; prevW = act != null || upper > 0 ? 1 : 0; Array.Copy(P, prev, P.Length); act = c; name = move; dur = Mathf.Max(.05f, d); t = late / dur; since = 0; hold = move == "die"; }

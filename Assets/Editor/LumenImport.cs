@@ -82,6 +82,9 @@ public static class LumenImport
         var p = AssetDatabase.LoadAssetAtPath<PanelSettings>(ui + "Panel.asset"); if (!p) { p = ScriptableObject.CreateInstance<PanelSettings>(); AssetDatabase.CreateAsset(p, ui + "Panel.asset"); } p.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ui + "Theme.tss"); p.scaleMode = PanelScaleMode.ScaleWithScreenSize; p.referenceResolution = new Vector2Int(1600, 900); p.screenMatchMode = PanelScreenMatchMode.Expand; EditorUtility.SetDirty(p); AssetDatabase.SaveAssets(); Debug.Log("LUMEN EFFECTS DONE");
     }
 
+    /** The nine-tailed fox alone, after a change to Tools/export/kitsune.js. */
+    [MenuItem("Lumen/Import nine-tailed fox")] public static void Kitsune() { Rig("foe-kitsune"); AssetDatabase.SaveAssets(); Debug.Log("LUMEN FOX DONE"); }
+
     /** Clothes and moves of the classes, from Tools/export/classes.js. */
     [MenuItem("Lumen/Import classes")] public static void Classes() { const string at = Out + "/Resources/classes.asset"; AssetDatabase.DeleteAsset(at); Rig("classes"); foreach (var m in meshes) AssetDatabase.AddObjectToAsset(m, at); AssetDatabase.SaveAssets(); Debug.Log("LUMEN CLASSES DONE"); }
 
