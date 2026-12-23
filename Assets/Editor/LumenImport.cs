@@ -66,7 +66,7 @@ public static class LumenImport
     static void Scenes() => EditorBuildSettings.scenes = SceneNames.Select(n => $"Assets/Scenes/{n}.unity").Where(File.Exists).Select(f => new EditorBuildSettingsScene(f, true)).ToArray();
     [MenuItem("Lumen/Import")] public static void Run()
     {
-        Effects(); Pipeline(); foreach (int w in Worlds()) { var data = Level(w); Library(Load("props" + Tag(w)), "Props" + Tag(w)); foreach (var r in Rigs[w - 1]) Rig(r); Scene(w, data); }
+        Effects(); Regalia(); Pipeline(); foreach (int w in Worlds()) { var data = Level(w); Library(Load("props" + Tag(w)), "Props" + Tag(w)); foreach (var r in Rigs[w - 1]) Rig(r); Scene(w, data); }
         Scenes(); AssetDatabase.SaveAssets(); Debug.Log("LUMEN IMPORT DONE");
     }
 
@@ -79,6 +79,12 @@ public static class LumenImport
         AssetDatabase.Refresh(); var b = Load("fx"); foreach (var m in mats) m.shader = Shader.Find("Lumen/Simple"); var lib = ScriptableObject.CreateInstance<PropLibrary>(); lib.props = b.nodes.Select(n => new PropLibrary.Prop { name = n.name, mesh = meshes[n.mesh], material = mats[n.materials[0]] }).ToArray(); lib.textures = new[] { "fx_atlas", "fx_glyphs" }.Select(t => AssetDatabase.LoadAssetAtPath<Texture2D>(Directory.GetFiles(Out + "/Textures", t + ".*.png")[0].Replace('\\', '/'))).ToArray(); Asset(lib, "Resources/Fx.asset");
         const string ui = "Assets/Resources/Ui/"; if (!File.Exists(ui + "Theme.tss")) { File.WriteAllText(ui + "Theme.tss", "@import url(\"unity-theme://default\");\n"); AssetDatabase.ImportAsset(ui + "Theme.tss"); }
         var p = AssetDatabase.LoadAssetAtPath<PanelSettings>(ui + "Panel.asset"); if (!p) { p = ScriptableObject.CreateInstance<PanelSettings>(); AssetDatabase.CreateAsset(p, ui + "Panel.asset"); } p.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ui + "Theme.tss"); p.scaleMode = PanelScaleMode.ScaleWithScreenSize; p.referenceResolution = new Vector2Int(1600, 900); p.screenMatchMode = PanelScreenMatchMode.Expand; EditorUtility.SetDirty(p); AssetDatabase.SaveAssets(); Debug.Log("LUMEN EFFECTS DONE");
+    }
+
+    [MenuItem("Lumen/Import wings and horns")] public static void Regalia()
+    {
+        var b = Load("regalia"); foreach (var n in b.nodes) { var m = mats[n.materials[0]]; bool halo = n.name.EndsWith("_halo"); m.SetFloat("_Rough", .45f); m.SetFloat("_Metal", .1f); m.SetFloat("_Glow", halo ? 1 : n.name.StartsWith("rime") || n.name.StartsWith("blood") ? .65f : .4f); if (halo) { m.SetColor("_Emission", m.GetColor("_Color")); m.SetFloat("_Glow", 0); m.SetColor("_Color", Color.black); } EditorUtility.SetDirty(m); }
+        Library(b, "Regalia"); AssetDatabase.SaveAssets(); Debug.Log("LUMEN REGALIA DONE");
     }
 
     static BundleJ Load(string name)

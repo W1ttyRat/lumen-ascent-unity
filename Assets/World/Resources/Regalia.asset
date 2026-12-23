@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a28cfa2f29ff594b874bc11494cff34, type: 3}
+  m_Name: Regalia
+  m_EditorClassIdentifier: Assembly-CSharp::PropLibrary
+  props:
+  - name: wild_head
+    mesh: {fileID: 4300000, guid: e3b60697ae74db34f9429aaa6007575f, type: 2}
+    material: {fileID: 2100000, guid: 2340ab22cddf80243bfb58bf887808cc, type: 2}
+  - name: rime_head
+    mesh: {fileID: 4300000, guid: de12f259966f8f9479172461992c6dfa, type: 2}
+    material: {fileID: 2100000, guid: ff9632d6c31ba3e4f91698fcbf2e9620, type: 2}
+  - name: rime_back
+    mesh: {fileID: 4300000, guid: 4d895988bc04fce498445097386c9151, type: 2}
+    material: {fileID: 2100000, guid: ff9632d6c31ba3e4f91698fcbf2e9620, type: 2}
+  - name: dragon_head
+    mesh: {fileID: 4300000, guid: 2fa1bae9cd80f2c4cab8790c40d42329, type: 2}
+    material: {fileID: 2100000, guid: d586dc3e4dbf1874a8c3366eee3ba267, type: 2}
+  - name: dragon_wing
+    mesh: {fileID: 4300000, guid: 1f74650583214f749a1b3811d2bc4dbf, type: 2}
+    material: {fileID: 2100000, guid: d586dc3e4dbf1874a8c3366eee3ba267, type: 2}
+  - name: dragon_tip
+    mesh: {fileID: 4300000, guid: e442d97451289804d8c17b3f186479e0, type: 2}
+    material: {fileID: 2100000, guid: d586dc3e4dbf1874a8c3366eee3ba267, type: 2}
+  - name: blood_head
+    mesh: {fileID: 4300000, guid: 25fc740737560dd4e8ceed65a93dd7b7, type: 2}
+    material: {fileID: 2100000, guid: 3cb696b7c602e42429cef0ef69966767, type: 2}
+  - name: blood_halo
+    mesh: {fileID: 4300000, guid: dec28b2c9aeeba44e9955caf06c278fa, type: 2}
+    material: {fileID: 2100000, guid: f85ce31641cdfc0459c9ccee29efeccd, type: 2}
+  - name: blood_wing
+    mesh: {fileID: 4300000, guid: 7a5b7e82fa129664092fad21b69ab985, type: 2}
+    material: {fileID: 2100000, guid: 3cb696b7c602e42429cef0ef69966767, type: 2}
+  - name: blood_tip
+    mesh: {fileID: 4300000, guid: 2944b64e9545a634883ec03f77283bde, type: 2}
+    material: {fileID: 2100000, guid: 3cb696b7c602e42429cef0ef69966767, type: 2}
+  textures: []

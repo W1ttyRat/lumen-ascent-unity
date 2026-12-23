@@ -15,11 +15,13 @@ public class HeroModel
     {
         rig = new Rig("hero", "Hero"); var d = rig.data; muzzle = rig.muzzle; sword = rig.Bone("sword"); hand = rig.Bone("handR"); chest = rig.Bone("chest"); P = rig.Pose(); Q = rig.Pose(); R = rig.Pose(); prev = rig.Pose();
         idle = d.Find("idle"); block = d.Find("block"); up = d.Find("airup"); down = d.Find("airdown"); climb = d.Find("climb"); loco = Array.FindAll(d.clips, c => c.name == "loco"); body = rig.Skin(d.FindPart("armor0")); weapon = rig.Skin(d.FindPart("sword0"));
-        weaponBase = new GameObject("base").transform; weaponTip = new GameObject("tip").transform; weaponBase.SetParent(sword, false); weaponTip.SetParent(sword, false); cape = new Cape(d.FindPart("cape"), rig); SetSkin(skin); SetWeapon(0, "sword", null); Update(0);
+        weaponBase = new GameObject("base").transform; weaponTip = new GameObject("tip").transform; weaponBase.SetParent(sword, false); weaponTip.SetParent(sword, false); cape = new Cape(d.FindPart("cape"), rig); regalia = new Regalia(chest, rig.Bone("head")); SetSkin(skin); SetWeapon(0, "sword", null); Update(0);
     }
     public Transform root => rig.root;
+    public bool mine; // the hero of this machine, whose moves friends should see
     public void Play(string move, float dur = .6f)
     {
+        if (mine && Net.rec) Net.Move(move, dur);
         if (Swap.TryGetValue(kind + " " + move, out var s)) move = s; if (act != null) { Array.Copy(R, prev, R.Length); prevW = actW; } else prevW = 0;
         act = rig.data.Find(move) ?? rig.data.Find("attack1"); name = move; actT = 0; actDur = Mathf.Max(.05f, dur); fade = since = 0; dying = move == "die"; bool charge = move.EndsWith("charge"); if (charge) boostT = 30; else if (move == "levelup") boostT = 1.6f; else if (move is "nova" or "cast" or "heavy") boostT = .9f; else if (boostT > 2) boostT = .5f;
     }
@@ -29,7 +31,8 @@ public class HeroModel
     public void Dissolve(float k) { dissolve = k; foreach (var r in new Renderer[] { body, weapon, cape.mesh }) r.enabled = k < .995f; }
     public void Show(bool on) { if (rig.go.activeSelf != on) rig.go.SetActive(on); cape.go.SetActive(on); }
     public void ResetCape() => cape.Reset();
-    public void SetSkin(string id) { skin = Skins.ContainsKey(id) ? id : "aurora"; var s = Skins[skin]; for (int i = 0; i < 5; i++) want[i] = U.Hex(s[i]); want[3] = Color.Lerp(U.Hex(TierTrim[armor]), want[3], .6f); }
+    readonly Regalia regalia;
+    public void SetSkin(string id) { skin = Skins.ContainsKey(id) ? id : "aurora"; regalia.Set(skin); var s = Skins[skin]; for (int i = 0; i < 5; i++) want[i] = U.Hex(s[i]); want[3] = Color.Lerp(U.Hex(TierTrim[armor]), want[3], .6f); }
     public void SetArmor(int tier) { armor = tier; var p = rig.data.FindPart("armor" + tier); body.sharedMesh = p.mesh; SetSkin(skin); }
     public void SetWeapon(int tier, string k, string el) { kind = k; element = el; var p = rig.data.FindPart(k + tier); weapon.sharedMesh = p.mesh; weaponBase.localPosition = new Vector3(0, 0, p.reach.x); weaponTip.localPosition = new Vector3(0, 0, p.reach.y); }
     static float Stride(float v) => Mathf.Lerp(.75f + .45f * v, 1.55f + .232f * v, U.Smooth(2.5f, 5.5f, v));
@@ -60,7 +63,7 @@ public class HeroModel
         rig.Apply(P, stowed ? sword : null); drawn = Mathf.Min(1, drawn + dt * 6); sword.localScale = Vector3.one * Mathf.Max(.02f, U.Smooth(0, 1, drawn));
         float k = snap ? 1 : 1 - Mathf.Exp(-7 * dt); snap = false; for (int i = 0; i < 5; i++) now[i] = Color.Lerp(now[i], want[i], k); flash = Mathf.Max(0, flash - dt * 6); boostT = Mathf.Max(0, boostT - dt); boost = U.Damp(boost, boostT > 0 ? .35f : blocking ? .15f : 0, 8, dt); glow = U.Damp(glow, dying ? .45f : 1, 5, dt);
         Paint(body.material); Paint(cape.mesh.material); var wm = weapon.material; Paint(wm); if (element != null) { var c = Aura[element]; wm.SetColor("_A", U.Hex(c[0]).gamma); wm.SetColor("_B", U.Hex(c[1]).gamma); wm.SetColor("_MetalCol", U.Hex(c[2]).gamma); }
-        if (rig.go.activeSelf) cape.Update(dt);
+        if (rig.go.activeSelf) { cape.Update(dt); regalia.Update(dt, airW, speed, dissolve < .3f); }
     }
     readonly float[] R2 = new float[512];
     void Paint(Material m) { m.SetColor("_A", now[0].gamma); m.SetColor("_B", now[1].gamma); m.SetColor("_MetalCol", now[2].gamma); m.SetColor("_TrimCol", now[3].gamma); m.SetColor("_ClothCol", now[4].gamma); m.SetFloat("_GlowK", glow); m.SetFloat("_Flash", flash * flash); m.SetFloat("_Dissolve", dissolve); m.SetFloat("_Tier", armor); m.SetFloat("_Boost", boost); }

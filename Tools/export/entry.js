@@ -11,7 +11,7 @@ import { createMerchant } from '@game/merchant.js';
 import { createVfx } from '@game/vfx.js';
 import { createAudio, renderSound, renderLoop } from '@game/audio.js';
 import { renderBossSample, renderBossTheme } from '@game/bossmusic.js';
-import { createHero } from '@game/hero.js';
+import { createHero } from '@game/hero.js'; import { createRegalia } from '@game/regalia.js';
 import { createLevel as level1 } from '@game/levels/level1.js';
 import { createLevel as level2 } from '@game/levels/level2.js';
 import { createLevel as level3 } from '@game/levels/level3.js';
@@ -168,6 +168,14 @@ async function exportProps(G, level, world, arena) {
 }
 
 /** What flies about in a fight, with the particle and digit sheets. */
+/** what the rarer skins wear: the wing of one side in two halves, and what sits still on the head and the back */
+async function exportRegalia() {
+  const b = new Bundle('regalia'); for (const id of ['wild', 'rime', 'dragon', 'blood']) {
+    const B = { chest: new THREE.Group(), head: new THREE.Group() }; createRegalia(B).set(id); const [back] = B.chest.children, [head] = B.head.children, own = (o) => o.children.filter((c) => c.isMesh);
+    for (const m of own(head)) await b.node(m, id + (m.material.isMeshBasicMaterial ? '_halo' : '_head')); for (const m of own(back)) await b.node(m, id + '_back');
+    const wing = back.children.find((c) => !c.isMesh)?.children[0]; if (wing) { await b.node(own(wing)[0], id + '_wing'); await b.node(own(wing.children.find((c) => !c.isMesh))[0], id + '_tip'); }
+  } await b.save();
+}
 async function exportFx(G) {
   const b = new Bundle('fx'), v = createVfx({ ...G, tex: G.tex }), names = ['arrow', 'iceshard', 'fireball', 'lumenwave', 'dawnarrow', 'rock']; let atlas, glyph; v.group.traverse((o) => { const t = o.material?.uniforms?.uMap?.value; if (t) { if (t.isCanvasTexture) glyph = t; else atlas = t; } });
   await texture(atlas, 'fx_atlas'); await texture(glyph, 'fx_glyphs'); const warm = v.group.children.find((o) => !o.visible && o.isGroup);
@@ -212,6 +220,6 @@ async function exportAudio() {
   if (want('props')) { G.scene.remove(level.group); const world = createWorld(G), arena = createArena(G); G.rpg = { restock: nop }; world.load(level); arena.load(level); await (WORLD > 1 ? exportOwnProps : exportProps)(G, level, world, arena); }
   if (want('hero')) await exportHero(G);
   for (const t of ['goblin', 'archer', 'brute', 'mossking']) if (want(t)) await exportFoe(G, t, forest[t]); for (const [set, names] of [[frost, ['wolf', 'wraith', 'frostguard', 'jotunn']], [ember, ['imp', 'hellhound', 'alphahound', 'emberknight', 'warlord']]]) for (const t of names) if (want(t) && only && set[t]) await exportFoe(G, t, set[t]); if (want('mimic')) await exportFoe(G, 'mimic', brood.mimic);
-  if (want('fx')) await exportFx(G); if (want('audio')) await exportAudio(); if (only && want('audio2')) await exportAudio2();
+  if (want('regalia')) await exportRegalia(); if (want('fx')) await exportFx(G); if (want('audio')) await exportAudio(); if (only && want('audio2')) await exportAudio2();
   window.READY = true;
 })().catch((e) => { console.error('EXPORT FAILED ' + e.stack); window.READY = 'failed'; });
