@@ -107,7 +107,7 @@ public partial class Player
     /** Something good for every hero near p. amount: a part of the life of whoever gets it. */
     public void Gift(string what, Vector3 p, float r, float amount, float sec, int rank, bool mine = false)
     {
-        if (what is "dome" or "sanctuary" or "fire") { if (circles.Count > 12) circles.RemoveAt(0); circles.Add(new Circle { kind = what, pos = p, r = r, amount = amount, t = sec, rank = rank, mine = mine, hurt = amount }); bool on = Net.rec; Net.rec = false; Fx.Mark(2, p, r, sec, Shade(what), 1.2f); if (what == "dome") for (int i = 0; i < 9; i++) Fx.Rise(p + U.Dir(i * U.Tau / 9) * r, 1.9f, U.Dir(i * U.Tau / 9) * -.16f, sec, i * .03f, Shade(what)); Net.rec = on; return; }
+        if (what is "dome" or "sanctuary" or "fire") { if (circles.Count > 12) circles.RemoveAt(0); circles.Add(new Circle { kind = what, pos = p, r = r, amount = amount, t = sec, rank = rank, mine = mine, hurt = amount }); bool on = Net.rec; Net.rec = false; Fx.Mark(what == "dome" ? 2 : 8, p, r, sec, Shade(what), 1.2f); if (what == "dome") for (int i = 0; i < 9; i++) Fx.Rise(p + U.Dir(i * U.Tau / 9) * r, 1.9f, U.Dir(i * U.Tau / 9) * -.16f, sec, i * .03f, Shade(what)); Net.rec = on; return; }
         if (Vector3.Distance(p, pos) > r) return; if (what == "rise") { Revive(amount); return; } if (!alive) return;
         switch (what)
         {

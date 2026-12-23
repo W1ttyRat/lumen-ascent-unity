@@ -1,11 +1,11 @@
 // The woven light that seals a wall until the hermit has their flowers.
-Shader "Lumen/FxGate" { SubShader { Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent+4" } Pass { Blend One OneMinusSrcAlpha ZWrite Off Cull Off
+Shader "Lumen/FxGate" { Properties { _Col("Colour", Vector) = (1,1,1,1) _Size("Size", Vector) = (1,1,1,1) _K("K", Float) = 0 } SubShader { Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent+4" } Pass { Blend One OneMinusSrcAlpha ZWrite Off Cull Off
 HLSLPROGRAM
 #pragma target 4.5
 #pragma vertex V
 #pragma fragment F
 #include "Assets/Shaders/Fx.hlsl"
-float4 _Col, _Size; float _K; struct O { float4 p:SV_POSITION; float2 uv:TEXCOORD0; };
+CBUFFER_START(UnityPerMaterial) float4 _Col, _Size; float _K; CBUFFER_END struct O { float4 p:SV_POSITION; float2 uv:TEXCOORD0; };
 O V(float4 p:POSITION, float2 uv:TEXCOORD0) { O o; o.p = TransformObjectToHClip(p.xyz); o.uv = uv; return o; }
 half4 F(O i):SV_Target
 {

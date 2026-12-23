@@ -1,7 +1,7 @@
 // The large effects of the bosses of worlds 4 to 10, one look per _Mode: 0 breath, 1 dust devil, 2 and 3 star beam, 4 and 5 black hole, 6 web, 7 venom, 8 shadow, 9 egg, 10 planet, 11 its ring, 12 fire ball, 13 its glow, 14 what holds a hero still, 15 plain thread.
 Shader "Lumen/FxBig"
 {
-    Properties { [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 0 _ZWrite("ZWrite", Float) = 0 _Mode("Mode", Int) = 0 }
+    Properties { [Enum(UnityEngine.Rendering.CullMode)] _Cull("Cull", Float) = 0 _ZWrite("ZWrite", Float) = 0 _Mode("Mode", Float) = 0 _K("K", Float) = 0 _Seed("Seed", Float) = 0 _Drop("Drop", Float) = 0 _Kind("Kind", Float) = 0 _Col("Colour", Vector) = (1,1,1,1) _A("A", Vector) = (0,0,0,0) _B("B", Vector) = (0,0,0,0) _C("C", Vector) = (0,0,0,0) }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent" }
@@ -13,7 +13,7 @@ Shader "Lumen/FxBig"
             #pragma vertex vert
             #pragma fragment frag
             #include "Assets/Shaders/Fx.hlsl"
-            int _Mode; float _K, _Seed, _Drop, _Kind; float4 _Col, _A, _B, _C;
+            CBUFFER_START(UnityPerMaterial) float _Mode, _Cull, _ZWrite, _K, _Seed, _Drop, _Kind; float4 _Col, _A, _B, _C; CBUFFER_END
             struct I { float3 p : POSITION; float3 n : NORMAL; float2 uv : TEXCOORD0; float4 s : TEXCOORD1; };
             struct O { float4 cs : SV_POSITION; float3 o : TEXCOORD0; float3 n : TEXCOORD1; float3 v : TEXCOORD2; float4 u : TEXCOORD3; };
             float h(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5); }

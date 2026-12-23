@@ -1,11 +1,11 @@
 // The light shapes of an execution: blades (0), seals on the ground (1), a column (2), rings (3) and cuts in the air (4).
-Shader "Lumen/FxFinish" { SubShader { Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent+12" } Pass { Blend One OneMinusSrcAlpha ZWrite Off Cull Off
+Shader "Lumen/FxFinish" { Properties { _Col("Colour", Vector) = (1,1,1,1) _K("K", Float) = 0 _T("T", Float) = 0 _Kind("Kind", Float) = 0 } SubShader { Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent+12" } Pass { Blend One OneMinusSrcAlpha ZWrite Off Cull Off
 HLSLPROGRAM
 #pragma target 4.5
 #pragma vertex V
 #pragma fragment F
 #include "Assets/Shaders/Fx.hlsl"
-float4 _Col; float _K, _T, _Kind; struct O { float4 p:SV_POSITION; float3 l:TEXCOORD0, n:TEXCOORD1, w:TEXCOORD2; };
+CBUFFER_START(UnityPerMaterial) float4 _Col; float _K, _T, _Kind; CBUFFER_END struct O { float4 p:SV_POSITION; float3 l:TEXCOORD0, n:TEXCOORD1, w:TEXCOORD2; };
 O V(float4 p:POSITION, float3 n:NORMAL) { O o; o.l = p.xyz; o.w = TransformObjectToWorld(p.xyz); o.n = TransformObjectToWorldNormal(n); o.p = TransformWorldToHClip(o.w); return o; }
 half4 F(O i):SV_Target
 {

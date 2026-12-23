@@ -1,7 +1,7 @@
 // A burning ball.
 Shader "Lumen/FxBall"
 {
-    Properties {  }
+    Properties { _Col("Colour", Vector) = (1,1,1,1) _T("T", Float) = 0 _K("K", Float) = 0 }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent+0" } Cull Off ZWrite Off ZTest LEqual Blend One OneMinusSrcAlpha
@@ -15,7 +15,7 @@ Shader "Lumen/FxBall"
             
             #include "Assets/Shaders/Fx.hlsl"
 
-            float4 _Col; float _T, _K;
+            CBUFFER_START(UnityPerMaterial) float4 _Col; float _T, _K; CBUFFER_END 
             struct V { float4 cs : SV_POSITION; float3 ws : TEXCOORD0; float3 n : TEXCOORD1; float3 l : TEXCOORD2; float3 uv : TEXCOORD3; };
             V vert(float4 pos : POSITION, float3 n : NORMAL, float3 uv : TEXCOORD0) { V o; o.l = pos.xyz; float t0 = _FxTime; pos.xyz *= 1 + .12 * sin(pos.x * 9 + t0 * 13) * sin(pos.y * 8 - t0 * 11) * sin(pos.z * 7 + t0 * 9); o.ws = TransformObjectToWorld(pos.xyz); o.n = TransformObjectToWorldNormal(n); o.uv = uv; o.cs = TransformWorldToHClip(o.ws); return o; }
             half4 frag(V i) : SV_Target

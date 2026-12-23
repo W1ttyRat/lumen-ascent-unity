@@ -152,7 +152,7 @@ public static partial class Fx
                 for (int m = Cnt(110), i = 0; i < m; i++) { float k = i / (float)m, a = k * U.Tau * 5 + i % 2 * Mathf.PI, q = (1.15f - k * .45f) * S; At(p); pos += new Vector3(Mathf.Cos(a) * q, k * 2.6f * S, Mathf.Sin(a) * q); delay = k * .75f; vel = new Vector3(-Mathf.Sin(a) * 1.4f, 1.1f, Mathf.Cos(a) * 1.4f); drag = 1.5f; grav = -.5f; life = R(.6f, 1.1f); s0 = R(.09f, .19f) * S; s1 = .02f; Col(C, R(2, 3.6f)); frame = i % 7 > 0 ? Ember : Star; if (i % 7 == 0) s0 *= 2.4f; floor = NoFloor; Put(add); }
                 Motes(p, C, 3, 60, 1.4f, h: .5f, rise: 3.6f, len: 1.2f, wait: .7f); p.y += 1.1f * S; Shine(p, C, .9f, 3.2f, .9f); Shine(p, White, 1.8f, 2.4f, .45f, Star, 1.8f);
                 for (int i = 0; i < 9; i++) { At(p); pos += new Vector3(R(-.6f, .6f), 0, R(-.6f, .6f)) * S; vel.y = R(1.5f, 3.5f); life = R(.6f, 1.1f); s0 = .16f * S; s1 = .03f; stretch = .85f; frame = Streak; floor = NoFloor; Col(C, 1.4f); delay = R(0, .4f); fin = .2f; Put(add); } break;
-            case "heal": Mark(2, Gnd(p), 1.6f * S, 1.5f, C, 1.1f); Motes(p, C, 2.8f, 46, .8f, true, .6f, 1.6f, rise: 2.2f, wait: .5f); Shine(p.Up(1), C, .7f, 2.2f, .6f); break;
+            case "heal": Motes(p, C, 2.8f, 46, .8f, true, .6f, 1.6f, rise: 2.2f, wait: .5f); Shine(p.Up(1), C, .7f, 2.2f, .6f); break;
             case "nova":
                 float rad = 5 * S, s = S; var q0 = p.Up(.6f); Mark(0, Gnd(p), rad * 1.12f, .75f, C, 1.5f); Mark(0, Gnd(p), rad * .8f, .9f, C, .8f, .1f); Mark(1, Gnd(p), rad * .42f, 1.6f, C, .9f); Dome(q0, C, 1.7f, rad, .55f); Flash(q0, C, 110, .55f, 20); S = Rt(s); Shine(q0, White, 2.4f, 2.2f, .16f, Flash0, 1.8f); Shine(q0, C, 1.4f, 3.4f, .35f);
                 for (int m = Cnt(90), i = 0; i < m; i++) { At(q0); pos.y -= R(0, .4f); vel = U.Dir((i + Random.value) / m * U.Tau) * (rad * R(2.2f, 4.4f)); vel.y = R(-.3f, 2.4f); drag = 3.4f; grav = 2; life = R(.35f, .8f); s0 = R(.06f, .13f); s1 = .02f; stretch = .055f; frame = Streak; Col(C, R(2, 3.8f)); floor = FL; Put(add); }
@@ -164,7 +164,7 @@ public static partial class Fx
             case "pickup": Shine(p, C, 1.8f, 1, .25f, Star, 1.6f); Shine(p, C, 1.6f, .3f, .35f, RingF, 4.5f); Motes(p, C, 3, 22, .25f, swirl: 1.2f, away: .9f, rise: 2, len: .8f, stars: .3f); break;
             case "explosion":
                 Flash(p, Hot, 160, .5f, 20); Shine(p, Hot, 2.2f, 3.2f, .14f, Flash0, 1.6f); Shine(p, C, .8f, 4.2f, .35f); Flames(p, C, 1.5f, 30, 1.8f, 5.5f, .4f, 2.4f, 1.15f, 1.9f); Flames(p, Hot, 1.4f, 10, 1.4f, 2, .25f, len: .7f); Sparks(p, C, 3.8f, 50, 13, 1.3f, 1.6f, up: .4f); Smoke(p, .055f, .05f, .048f, .72f, 15, 1.9f, 1.8f, 3, 2.4f, .6f); Debris(p, Stone, 14, 10, up: .9f);
-                if (FL > p.y - 2) { Mark(0, Gnd(p), 3.6f * S, .5f, C, 1.6f); Mark(1, Gnd(p), 1.9f * S, 3, C, 1.1f); DustRing(p, .3f, .27f, .24f, .36f, 12, 7, size: 1.1f); } break;
+                if (FL > p.y - 2) { Mark(0, Gnd(p), 3.6f * S, .5f, C, 1.6f); Mark(7, Gnd(p), 2.3f * S, 3, C, 1.3f); DustRing(p, .3f, .27f, .24f, .36f, 12, 7, size: 1.1f); } break;
             case "magic": Shine(p, C, 1.6f, 1.5f, .28f); Shine(p, C, 1.6f, .4f, .3f, RingF, 4.4f); Motes(p, C, 3, 30, .3f, swirl: 2, away: 1.8f, rise: .9f, wob: .3f, stars: .25f); Sparks(p, C, 2.8f, 12, 6, g: 2, cool: 0); break;
             default: Class(kind, p); break;
         }
