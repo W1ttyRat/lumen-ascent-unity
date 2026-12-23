@@ -8,7 +8,7 @@ public static class Check
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)] static void Before()
     {
         if (Mode == null) return; Game.manual = true; Rpg.test = true; Application.runInBackground = true; Application.logMessageReceived += (m, st, t) => { if (t is LogType.Error or LogType.Exception or LogType.Assert && !st.Contains("UnityEditor.Search") && ++errors < 12) Say("ERROR " + m.Split('\n')[0] + " @ " + string.Join(" < ", st.Split('\n').Where(x => x.Contains("Assets/Scripts")).Take(3).Select(x => x[(x.IndexOf("(at ") + 4)..].Trim(')')))); };
-        Directory.CreateDirectory("Shots"); var p = Resources.Load<PanelSettings>("Ui/Panel"); uiRt = new RenderTexture(1600, 900, 24); p.targetTexture = uiRt; p.clearColor = true; p.colorClearValue = Color.clear; rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); began = EditorApplication.timeSinceStartup; run.Push(Mode switch { "bot" => Bot.Play(), "host" or "guest" => Duo.Play(Mode == "host"), _ => Tour() }); EditorApplication.update += Tick;
+        Directory.CreateDirectory("Shots"); var p = Resources.Load<PanelSettings>("Ui/Panel"); uiRt = new RenderTexture(1600, 900, 24); p.targetTexture = uiRt; p.clearColor = true; p.colorClearValue = Color.clear; rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); began = EditorApplication.timeSinceStartup; run.Push(Mode switch { "bot" => Bot.Play(), "host" or "guest" => Duo.Play(Mode == "host"), "text" => Letters(), _ => Tour() }); EditorApplication.update += Tick;
     }
     public static void Say(string s) => Debug.Log($"LUMEN {s}");
     static void Tick()
@@ -33,6 +33,22 @@ public static class Check
     static Texture2D Grab(RenderTexture r) { var old = RenderTexture.active; RenderTexture.active = r; var t = new Texture2D(r.width, r.height, TextureFormat.RGBA32, false); t.ReadPixels(new Rect(0, 0, r.width, r.height), 0, 0); RenderTexture.active = old; return t; }
     static void Go(Vector3 p, Vector3 look) { Game.player.Spawn(p, U.Yaw(look - p)); Game.player.UpdateCamera(.016f); }
 
+    /** Do the letters keep their size after many worlds, and does the inventory open after the game was saved? */
+    static IEnumerator Letters()
+    {
+        Rpg.saveDir = Path.GetFullPath("Temp"); File.Delete("Temp/save.json"); Rpg.test = false; Game.I.Begin(true); Game.input.fake = true;
+        { var a = UnityEngine.TextCore.Text.FontAsset.CreateFontAsset("Georgia", "Regular", 64); a.TryAddCharacters(new string(Enumerable.Range(32, 95).Select(i => (char)i).ToArray())); bool good = Ui.Sound(a); var g = a.characterLookupTable['r'].glyph; var m = g.metrics; m.width *= 8; g.metrics = m; if (good && !Ui.Sound(a)) Say("a stretched letter is noticed"); else Debug.LogError($"font check wrong, {good}"); UnityEngine.Object.Destroy(a); }
+        foreach (int w in new[] { 1, 2, 1, 3 })
+        {
+            if (Game.level.world != w) { Game.I.Travel(w); for (int i = 0; i < 2000 && !(Game.level && Game.level.world == w && Game.state == "playing"); i++) yield return null; Game.input.fake = true; } var s = Resources.FindObjectsOfTypeAll<UnityEngine.TextCore.Text.FontAsset>(); foreach (var f in s.Where(x => x.characterTable.Count > 0)) { f.characterLookupTable.TryGetValue('r', out var c); Say($"world {w} font {f.name} {f.GetEntityId()} pages {f.atlasTextureCount} size {f.faceInfo.pointSize} letters {f.characterTable.Count} r {c?.glyph.metrics.width}x{c?.glyph.metrics.height} {c?.glyph.glyphRect.width}x{c?.glyph.glyphRect.height}"); }
+            Game.rpg.AddGold(400); Game.rpg.Save(); foreach (var p in new[] { "inventory", "skills", "merchant" }) { Game.I.Panel(p); yield return Wait(.4f); if (p == "merchant") foreach (var b in Game.ui.Root.Query<Button>(null, "segb").ToList()) if (b.text == "Gamble") { using var e = NavigationSubmitEvent.GetPooled(); e.target = b; b.SendEvent(e); } yield return Wait(.3f); yield return Snap(p); Game.I.Resume(); }
+        }
+        foreach (var add in new[] { "J\u00f6tunn", "\u00e4\u00f5\u00fc\u00c4\u00d6 \u017e\u0161", new string(Enumerable.Range(0xa1, 90).Select(i => (char)i).ToArray()), new string(Enumerable.Range(0x100, 200).Select(i => (char)i).ToArray()) })
+        {
+            Game.ui.Banner(add, add); yield return Wait(.5f); foreach (var f in Resources.FindObjectsOfTypeAll<UnityEngine.TextCore.Text.FontAsset>().Where(x => x.characterTable.Count > 0)) Say($"after {add.Length} letters: {f.name} pages {f.atlasTextureCount} of {f.atlasWidth} padding {f.atlasPadding} letters {f.characterTable.Count} mode {f.atlasPopulationMode}"); yield return Snap("spill"); Game.I.Panel("merchant"); yield return Wait(.4f); yield return Snap("spill-merchant"); Game.I.Resume();
+        }
+        Rpg.test = true;
+    }
     static IEnumerator Tour()
     {
         var g = Game.I; var P = Game.player; var F = Game.foes; Game.input.fake = true; Steps(.5f); yield return Wait(1); yield return Snap("title"); g.Begin(true); if (Game.level.world > 3) { while (Game.rpg.level < 28) Game.rpg.AddXp(9000); while (Game.rpg.points > 0) Game.rpg.SpendPoint(1); Bot.Dress(28); P.Restore(); } Steps(1); yield return Snap("start"); Steps(3); yield return Snap("hermit");

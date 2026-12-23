@@ -3,11 +3,11 @@ using System; using System.Collections; using System.IO; using System.Linq; usin
 public class Probe : MonoBehaviour
 {
     static string dir, role = ""; int shots;
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)] static void Begin() { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-probe"); if (i < 0 || i + 1 >= a.Length) return; dir = a[i + 1]; if (i + 2 < a.Length && a[i + 2] is "host" or "guest" or "worlds") role = a[i + 2]; Directory.CreateDirectory(dir); Rpg.test = true; Application.runInBackground = true; var o = new GameObject("Probe"); DontDestroyOnLoad(o); o.AddComponent<Probe>(); }
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)] static void Begin() { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-probe"); if (i < 0 || i + 1 >= a.Length) return; dir = a[i + 1]; if (i + 2 < a.Length && a[i + 2] is "host" or "guest" or "worlds" or "text") role = a[i + 2]; Directory.CreateDirectory(dir); Rpg.test = true; var o = new GameObject("Probe"); DontDestroyOnLoad(o); o.AddComponent<Probe>(); }
     IEnumerator Start()
     {
         int errors = 0; Application.logMessageReceived += (m, s, t) => { if (t is LogType.Error or LogType.Exception && ++errors < 9) Note("ERROR " + m); }; QualitySettings.vSyncCount = 0; Note($"{SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}, {Screen.width}x{Screen.height}");
-        if (role != "") { yield return role == "worlds" ? Worlds() : Meet(); Note($"{role} done with {errors} errors"); Application.Quit(); yield break; }
+        if (role != "") { yield return role == "worlds" ? Worlds() : role == "text" ? Letters() : Meet(); Note($"{role} done with {errors} errors"); Application.Quit(); yield break; }
         yield return Look("title", 2); var g = Game.I; var P = Game.player;
         // the real way in: a click on "New journey", then keys and mouse buttons
         InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus; var kb = InputSystem.AddDevice<Keyboard>(); var ms = InputSystem.AddDevice<Mouse>(); var item = FindAnyObjectByType<UIDocument>().rootVisualElement.Q<Button>(null, "item"); var c = item.worldBound.center; var size = item.panel.visualTree.layout.size; var at = new Vector2(c.x / size.x * Screen.width, (1 - c.y / size.y) * Screen.height);
@@ -28,6 +28,18 @@ public class Probe : MonoBehaviour
         {
             Game.I.Travel(w); int n = w; yield return Until($"load world {w}", () => Game.level.world == n && Game.state == "playing", 60); Game.input.fake = true; var l = Game.level; yield return Look($"w{w}-start", 2);
             Game.player.Spawn(l.path[l.path.Length / 2], 1); yield return Look($"w{w}-middle", 2); Game.player.Spawn(l.bossTrigger, U.Yaw(l.bossPos - l.bossTrigger)); yield return new WaitForSeconds(1); for (int i = 0; i < 40; i++) { if (Game.player.alive) Game.player.hp = 9999; yield return new WaitForSeconds(.2f); } yield return Look($"w{w}-boss", 2);
+        }
+    }
+    /** The shop at many window sizes and in several worlds: letters must keep their size. */
+    IEnumerator Letters()
+    {
+        var full = Screen.currentResolution; foreach (int w in new[] { 1, 2, 3 })
+        {
+            Game.I.Travel(w); int n = w; yield return Until($"load world {w}", () => Game.level.world == n && Game.state == "playing", 60); Game.input.fake = true; Game.rpg.AddGold(700); Game.ui.Banner("J\u00f6tunn", "J\u00f6tunn");
+            foreach (var (x, y, m) in new[] { (1920, 1080, FullScreenMode.Windowed), (1280, 720, FullScreenMode.Windowed), (full.width, full.height, FullScreenMode.FullScreenWindow), (1600, 1000, FullScreenMode.Windowed), (full.width, full.height, FullScreenMode.ExclusiveFullScreen), (1024, 768, FullScreenMode.Windowed) })
+            {
+                Screen.SetResolution(x, y, m); yield return new WaitForSeconds(.8f); foreach (var p in new[] { "inventory", "skills", "merchant" }) { Game.I.Panel(p); yield return new WaitForSeconds(.15f); if (p == "merchant") { foreach (var b in Game.ui.Root.Query<Button>(null, "segb").ToList()) if (b.text == "Gamble") { using var e = NavigationSubmitEvent.GetPooled(); e.target = b; b.SendEvent(e); } yield return new WaitForSeconds(.2f); ScreenCapture.CaptureScreenshot($"{dir}/t{++shots}-w{w}-{x}.png"); yield return new WaitForSeconds(.3f); } Game.I.Resume(); }
+            }
         }
     }
     IEnumerator Meet()
