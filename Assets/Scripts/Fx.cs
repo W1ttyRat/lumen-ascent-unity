@@ -19,7 +19,7 @@ public static partial class Fx
 
     public static void Init()
     {
-        lib = Resources.Load<PropLibrary>("Fx"); root = new GameObject("Effects").transform; time = 1; decals.Clear(); shells.Clear(); lights.Clear(); trails.Clear(); shots.Clear(); beacons.Clear(); shakes.Clear(); sphere = null; add = new Batch(3600, false); alp = new Batch(1200, true); for (int i = 0; i < 14; i++) decals.Add(new Decal());
+        lib = Resources.Load<PropLibrary>("Fx"); root = new GameObject("Effects").transform; time = 1; decals.Clear(); shells.Clear(); lights.Clear(); trails.Clear(); shots.Clear(); beacons.Clear(); shakes.Clear(); slabs.Clear(); sphere = null; add = new Batch(3600, false); alp = new Batch(1200, true); for (int i = 0; i < 14; i++) decals.Add(new Decal());
         for (int i = 0; i < 4; i++) { var g = New("shell", Sphere(), Mat("Shell")); g.SetActive(false); shells.Add(new Shell { go = g, mat = g.GetComponent<MeshRenderer>().sharedMaterial }); } for (int i = 0; i < 2; i++) { var l = new GameObject("flash").AddComponent<Light>(); l.transform.SetParent(root); l.type = LightType.Point; l.intensity = 0; l.range = 14; lights.Add(new Lamp { l = l }); }
         (int n, Vector3 box, Vector3 vel, Vector2 p, int mode) air = Game.I.stage.ambient switch { "snow" => (5200, new Vector3(34, 22, 34), new Vector3(1.7f, -2.1f, .7f), new Vector2(.45f, .2f), 1), "embers" => (1500, new Vector3(38, 20, 38), new Vector3(-.55f, .95f, .25f), new Vector2(.6f, .4f), 2), "sand" => (2600, new Vector3(40, 14, 40), new Vector3(-3.4f, -.12f, 1.5f), new Vector2(.7f, .5f), 3), "spores" => (1300, new Vector3(44, 20, 44), new Vector3(-.12f, .1f, .08f), new Vector2(.8f, .6f), 0), "stardust" => (1700, new Vector3(44, 24, 44), new Vector3(-.1f, .22f, .06f), new Vector2(.9f, .7f), 4), _ => (1500, new Vector3(44, 13, 44), new Vector3(-.12f, .05f, .08f), new Vector2(1.1f, .5f), 0) }; int n = air.n; seeds = new GraphicsBuffer(GraphicsBuffer.Target.Structured, n, 32); var s = new Vector4[n * 2]; for (int i = 0; i < s.Length; i++) s[i] = new Vector4(Random.value, Random.value, Random.value, Random.value); seeds.SetData(s); ambient = Mat("Ambient"); ambient.SetBuffer("_Seeds", seeds); ambient.SetTexture("_Map", Tex("fx_atlas")); ambient.SetInt("_Mode", air.mode); ambient.SetVector("_Box", air.box); ambient.SetVector("_Vel", air.vel); ambient.SetVector("_P", air.p);
         nums = new GraphicsBuffer(GraphicsBuffer.Target.Structured, numData.Length, 64); for (int i = 0; i < numData.Length; i++) { numData[i].a0.w = -100; numData[i].a1.w = .01f; } numMat = Mat("Number"); numMat.SetBuffer("_Nums", nums); numMat.SetTexture("_Map", Tex("fx_glyphs")); numDirty = true;
@@ -218,7 +218,7 @@ public static partial class Fx
         public void Destroy() { if (net != 0) Net.ShotEnd(net); shots.Remove(this); if (lamp != null) { lamp.owner = null; lamp.k = lamp.l.intensity = 0; } UnityEngine.Object.Destroy(go); if (own) UnityEngine.Object.Destroy(own); }
         public void Update(float dt)
         {
-            age += dt; var here = go.transform.position; if (lamp != null) { lamp.l.color = Full(c).gamma; lamp.l.range = 12; lamp.l.transform.position = here; lamp.l.intensity = 8 * sc * (.9f + .1f * Mathf.Sin(time * 31)); }
+            age += dt; var here = go.transform.position; if (lamp != null) { lamp.l.color = Full(c).gamma; lamp.l.range = 12; lamp.l.transform.position = here; lamp.l.intensity = 8 * Mathf.Min(sc, 5) * (.9f + .1f * Mathf.Sin(time * 31)); }
             if (kind == "rock") spinner.Rotate(dt * 286, dt * 132, 0, Space.Self); else if (kind is "arrow" or "dawnarrow" or "iceshard") spinner.Rotate(0, 0, dt * 515, Space.Self);
             float L = Vector3.Distance(here, last); if (L > 15) { last = here; return; } float step = Steps[kind]; acc += L; int n = Mathf.Min(30, (int)(acc / step)); acc -= n * step; if (acc > step) acc = 0; float sp = dt > 0 ? L / dt : 0; var d = L > 0 ? (here - last) / L : Vector3.zero; Vector3 J(float q) => new(R(-q, q), R(-q, q), R(-q, q));
             for (int i = 0; i < n; i++)
@@ -278,11 +278,11 @@ public static partial class Fx
     static readonly List<Beacon> beacons = new();
 
     /** Drops everything that is under way, when the world starts over. */
-    public static void Clear() { foreach (var s in shots.ToArray()) s.Destroy(); foreach (var t in trails) t.Clear(); foreach (var d in decals) if (!d.loop) d.Off(); foreach (var s in shells) { s.on = false; s.go.SetActive(false); } foreach (var l in lights) l.l.intensity = 0; shakes.Clear(); shake = default; }
+    public static void Clear() { foreach (var s in shots.ToArray()) s.Destroy(); foreach (var t in trails) t.Clear(); foreach (var d in decals) if (!d.loop) d.Off(); foreach (var s in shells) { s.on = false; s.go.SetActive(false); } foreach (var l in lights) l.l.intensity = 0; foreach (var s in slabs) { s.t = s.sec; s.go.SetActive(false); } shakes.Clear(); shake = default; }
     /** Moves everything on; called late in the frame, when bones and camera are in place. */
     public static void Update(float dt)
     {
-        time += dt; Shader.SetGlobalFloat("_FxTime", time); Shaking(dt); foreach (var t in trails) t.Update(dt); for (int i = shots.Count - 1; i >= 0; i--) shots[i].Update(dt); foreach (var b in beacons) b.Update(dt); foreach (var d in decals) d.Update(dt);
+        time += dt; Shader.SetGlobalFloat("_FxTime", time); Shaking(dt); Slabs(dt); foreach (var t in trails) t.Update(dt); for (int i = shots.Count - 1; i >= 0; i--) shots[i].Update(dt); foreach (var b in beacons) b.Update(dt); foreach (var d in decals) d.Update(dt);
         foreach (var s in shells) if (s.on) { float t = (time - s.t0) / s.dur; s.on = t < 1; s.go.SetActive(s.on); s.go.transform.localScale = Vector3.one * (2 * s.r * (.12f + .88f * (1 - Mathf.Pow(Mathf.Max(0, 1 - t), 2.6f)))); s.mat.SetFloat("_T", t); }
         foreach (var l in lights) if (l.owner == null && l.l.intensity > 0) { float t = (time - l.t0) / l.dur; l.l.intensity = t >= 1 ? 0 : l.k * (1 - t) * (1 - t); }
         alp.Draw(); add.Draw(); Graphics.RenderPrimitives(new RenderParams(ambient) { worldBounds = Everywhere }, MeshTopology.Triangles, 6, seeds.count); if (numDirty) { nums.SetData(numData); numDirty = false; } if (time < numUntil) Graphics.RenderPrimitives(new RenderParams(numMat) { worldBounds = Everywhere }, MeshTopology.Triangles, 6, numData.Length);

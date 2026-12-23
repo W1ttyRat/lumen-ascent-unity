@@ -11,7 +11,7 @@ public partial class Player
     // ---------------------------------------------------------------- weapons that throw
     void Throw(Swing s, float power, bool heavy, bool fin)
     {
-        var a = action; int n = kind.count + (fin && kind.count > 1 ? 2 : 0); float cost = kind.cost * (heavy ? 1.5f + power * 2 : 1); bool dry = energy < cost; if (kind.cost > 0) energy = Mathf.Max(0, energy - cost); float mult = s.mult * kind.mult * (1 + 1.3f * power) * (dry ? .35f : 1), big = kind.size * (fin ? 1.35f : 1) * (1 + .5f * power) * (dry ? .6f : 1); // without energy only a spark is left
+        var a = action; int n = kind.count + (fin && kind.count > 1 ? 2 : 0); float cost = kind.cost * (heavy ? 1.5f + power * 2 : 1); bool dry = energy < cost; if (kind.cost > 0) energy = Mathf.Max(0, energy - cost); float mult = s.mult * kind.mult * (1 + 1.7f * power) * (dry ? .35f : 1), big = kind.size * (fin ? 1.35f : 1) * (1 + .5f * power) * (dry ? .6f : 1); // without energy only a spark is left
         for (int i = 0; i < n; i++)
         {
             var w = Loose(kind.shot, a.target, (i - (n - 1) / 2f) * kind.spread, mult, kind.speed, kind.reach, .55f + big * .4f, big, Tint); w.how = heavy ? "heavy" : "shot"; w.knock = s.knock * kind.knock; w.stagger = s.stagger * kind.stagger; w.element = element; w.fin = fin; w.home = kind.home; w.prey = a.target; w.gain = kind.cost > 0 ? 0 : (heavy ? 5 : 3) / (float)kind.count; w.mend = kind.mend; if (kind.blast > 0 && !dry) { w.blast = kind.blast * (fin ? 1.4f : 1) * (1 + .4f * power); w.share = .4f; } if (kind.home > 0 && !Valid(w.prey)) w.home = 0;
@@ -27,6 +27,19 @@ public partial class Player
     }
     Foe Closest(Vector3 p, float r, ICollection<Foe> not = null) { Foe b = null; foreach (var e in Game.foes.list) if (Valid(e) && (not == null || !not.Contains(e))) { float d = Vector3.Distance(e.pos, p); if (d < r) { r = d; b = e; } } return b; }
     void Seek(Wave w, float dt) { if (!Valid(w.prey) || w.hit.Contains(w.prey)) w.prey = Closest(w.pos, 12, w.hit); if (w.prey == null) return; w.aimed = true; var to = w.prey.pos.Up(w.prey.height * .5f) - w.pos; w.dir = Vector3.Slerp(w.dir, to.normalized, 1 - Mathf.Exp(-w.home * dt * Mathf.Clamp(9 / Mathf.Max(1, to.magnitude), 1, 4))).normalized; }
+
+    /** What a charged blow lets loose besides itself, by class and stage. */
+    void Unleash(int stage, Foe t)
+    {
+        var way = U.Dir(yaw); var at = pos + way * (1.7f + kind.range); var F = Game.foes; switch (Rules.cls.id)
+        {
+            case "dawnblade": Fx.Burst("sunfall", at, Tint, .35f + .3f * stage); if (stage > 1) for (int i = stage == 3 ? -1 : 0; i <= (stage == 3 ? 1 : 0); i++) { var w = Loose("lumenwave", t, i * .32f, .25f * stage, 25, 5 + 3 * stage, 1, .8f + .25f * stage, Tint); w.pierce = true; w.element = element; } break;
+            case "stoneheart": // the ground itself goes on with the blow
+                { var c = pos; for (int i = 0; i < 1 + 2 * stage; i++) { var p = c + way * (1.8f + kind.range + i * 1.25f); p.y = phys.Ground(p.x, p.z, c.y + 1); if (Mathf.Abs(p.y - c.y) > 2.5f) break; later.Add((.02f + i * .055f, () => { F.DamageRadius(p, 1.5f, .3f + .12f * stage, new Blow { knock = 2, stagger = .7f, kind = "nova" }); Fx.Burst("upheaval", p, Own, .45f + .2f * stage); Game.sound.Play("stone_crumble", .5f, p); })); } if (stage > 2) Shield(maxHp * .08f); break; }
+            case "starweaver": Fx.Burst("starburst", Mid + way * .8f, Tint, .4f + .3f * stage); if (stage > 1) for (int i = 0; i < stage * 2; i++) { var w = Loose("dawnarrow", null, 0, .22f, 17, 15, .7f, .5f, Tint, Mid, (U.Dir(yaw + (i - stage + .5f) * .5f) + Vector3.up * .35f).normalized); w.home = 6; w.prey = t; } break;
+            default: Fx.Burst("dawnlight", at, Tint, .25f + .2f * stage); Send("glow", 12, .015f * stage * (1 + Rules.Sum("heal")), 0, 0); if (stage > 2) { var g = at.Y(phys.Ground(at.x, at.z, at.y + 1)); Gift("fire", g, 3.2f, .16f, 4, 0, true); Net.Boon("fire", g, 3.2f, 0, 4, 0); } break;
+        }
+    }
 
     // ---------------------------------------------------------------- abilities
     bool Art(string id, int r, float m, float heal, Foe t)
@@ -79,14 +92,14 @@ public partial class Player
         var a = action; var F = Game.foes; int r = Rpg.abilities[a.id].rank; float m = Rpg.abilities[a.id].mult; combatT = 0; if (a.kind == "ram")
         {
             body.vel.x = rushDir.x * 17; body.vel.z = rushDir.z * 17; yaw = a.yaw; foreach (var e in F.list.ToArray()) if (Valid(e) && !trampled.Contains(e) && U.Flat(e.Near(pos + rushDir * .7f, out float er), pos + rushDir * .7f) < er + 1.2f && Mathf.Abs(e.pos.y - pos.y) < 2.5f) { trampled.Add(e); var side = (e.pos - pos).Y(0).normalized + rushDir; F.Damage(e, m, new Blow { knock = 9, stagger = 1.6f, kind = "heavy", dir = side }); Fx.Shake(.2f, .15f); if (r > 2) Quicken(1, "ram"); if (e.isBoss) a.t = a.dur; }
-            Game.world.quest.Smash(pos + rushDir, 1.3f); if (a.t < a.dur && !(a.t > .1f && body.vel.Y(0).magnitude < 3)) return; body.vel = body.vel.Y(0) * .25f; Cancel(); if (r > 0) { var b = pos + rushDir * 1.4f; F.DamageRadius(b, 4, m * .6f, new Blow { knock = 6, stagger = 1, kind = "nova" }); Fx.Burst("quake", b, Own, .7f); Fx.Shake(.35f, .3f); Game.sound.Play("slam", 1, b); model.Play("crash", .5f); } return;
+            Game.world.quest.Smash(pos + rushDir, 1.3f); if ((a.spark -= dt) <= 0) { a.spark = .07f; Fx.Burst("upheaval", pos - rushDir * .8f, Own, .45f); } if (a.t < a.dur && !(a.t > .1f && body.vel.Y(0).magnitude < 3)) return; body.vel = body.vel.Y(0) * .25f; Cancel(); if (r > 0) { var b = pos + rushDir * 1.4f; F.DamageRadius(b, 4, m * .6f, new Blow { knock = 6, stagger = 1, kind = "nova" }); Fx.Burst("quake", b, Own, .7f); Fx.Shake(.35f, .3f); Game.sound.Play("slam", 1, b); model.Play("crash", .5f); } return;
         }
         iframes = Mathf.Max(iframes, .12f); if (Valid(lockOn)) a.yaw = YawTo(lockOn); yaw = U.DampAngle(yaw, a.yaw, 14, dt); body.vel.x = Mathf.Sin(a.yaw) * leapSpeed; body.vel.z = Mathf.Cos(a.yaw) * leapSpeed; if (!a.hit && body.vel.y < 0) { a.hit = true; if (r > 1) F.DamageRadius(pos.Y(phys.Ground(pos.x, pos.z, pos.y)), 9, m * .08f, new Blow { knock = -11, kind = "nova" }); } if (a.hit) body.vel.y -= 34 * dt;
         if (!(body.onGround && a.t > .15f) && a.t < 3) return; Cancel(); leapSpeed = 0; body.vel = Vector3.zero; model.Play("crash", .75f); var c = pos; void Crash(float R, float k) { F.DamageRadius(c, R, m * k, new Blow { knock = 9 * k, stagger = 2 * k, kind = "nova" }); Fx.Burst("quake", c, Own, R / 5); Fx.Shake(.6f * k, .5f); Game.sound.Play("slam", k, c); } Crash(5.5f, 1); if (r > 0) { later.Add((.35f, () => Crash(8, .4f))); later.Add((.7f, () => Crash(10.5f, .3f))); } if (r > 2) Shield(maxHp * .25f);
     }
 
     // ---------------------------------------------------------------- what heroes do for each other: every machine gives its own hero what reaches them
-    class Circle { public string kind; public Vector3 pos; public float r, amount, t, tick, glow, hurt; public int rank; public bool mine; } readonly List<Circle> circles = new(); float guardT, wardT, hotT, hot;
+    class Circle { public string kind; public Vector3 pos; public float r, amount, t, tick, glow, hurt; public int rank; public bool mine; } readonly List<Circle> circles = new(); float guardT, wardT, hotT, hot, orbit, halo;
     /** In a circle of light a friend has set down: more damage. */
     public float Blessing => circles.Exists(c => c.kind == "sanctuary" && c.rank > 1 && In(c)) ? 1.2f : 1; bool In(Circle c) => U.Flat(c.pos, pos) < c.r && Mathf.Abs(c.pos.y - pos.y) < 4; bool Domed => circles.Exists(c => c.kind == "dome" && In(c)); public int Circles => circles.Count; public bool Guarded => guardT > 0 || Domed;
     public void Shield(float n) { if (!alive) return; shield = Mathf.Max(shield, Mathf.Round(n)); shieldT = 8; }
@@ -94,7 +107,7 @@ public partial class Player
     /** Something good for every hero near p. amount: a part of the life of whoever gets it. */
     public void Gift(string what, Vector3 p, float r, float amount, float sec, int rank, bool mine = false)
     {
-        if (what is "dome" or "sanctuary" or "fire") { if (circles.Count > 12) circles.RemoveAt(0); circles.Add(new Circle { kind = what, pos = p, r = r, amount = amount, t = sec, rank = rank, mine = mine, hurt = amount }); bool on = Net.rec; Net.rec = false; Fx.Mark(2, p, r, sec, Shade(what), 1.2f); Net.rec = on; return; }
+        if (what is "dome" or "sanctuary" or "fire") { if (circles.Count > 12) circles.RemoveAt(0); circles.Add(new Circle { kind = what, pos = p, r = r, amount = amount, t = sec, rank = rank, mine = mine, hurt = amount }); bool on = Net.rec; Net.rec = false; Fx.Mark(2, p, r, sec, Shade(what), 1.2f); if (what == "dome") for (int i = 0; i < 9; i++) Fx.Rise(p + U.Dir(i * U.Tau / 9) * r, 1.9f, U.Dir(i * U.Tau / 9) * -.16f, sec, i * .03f, Shade(what)); Net.rec = on; return; }
         if (Vector3.Distance(p, pos) > r) return; if (what == "rise") { Revive(amount); return; } if (!alive) return;
         switch (what)
         {
@@ -107,7 +120,7 @@ public partial class Player
     static Color Shade(string kind) => kind switch { "dome" => Rpg.Classes[1].color, "fire" => Ember, _ => Rpg.Classes[3].color };
     void UpdateGifts(float dt)
     {
-        Tick(ref guardT, dt); Tick(ref wardT, dt); if (hotT > 0) { hotT -= dt; Regen(hot * dt); }
+        bool sent = Net.rec; if (guardT > 0 && (orbit -= dt) <= 0) { orbit = .06f; float a = Game.time * 3.2f; for (int i = 0; i < 3; i++) Fx.Burst("ward", pos + U.Dir(a + i * U.Tau / 3) * .95f + Vector3.up * (.5f + .35f * Mathf.Sin(a * .7f + i)), Own, 1); } if (wardT > 0 && (halo -= dt) <= 0) { halo = .05f; Net.rec = false; Fx.Wisp(pos + U.Dir(Game.time * 5) * .4f + Vector3.up * 2.05f, Vector3.zero, U.Hex(0xffe0a0), 2, .1f, .5f, 1); Net.rec = sent; } Tick(ref guardT, dt); Tick(ref wardT, dt); if (hotT > 0) { hotT -= dt; Regen(hot * dt); }
         for (int i = circles.Count - 1; i >= 0; i--)
         {
             var c = circles[i]; c.t -= dt; bool on = Net.rec; var tint = Shade(c.kind); if ((c.glow -= dt) <= 0) { Net.rec = false; c.glow = c.kind == "dome" ? .9f : .28f; if (c.kind == "dome") Fx.Dome(c.pos, tint, .8f, c.r, 1.5f); else { var q = c.pos + U.Dir(Random.value * U.Tau) * (c.r * Mathf.Sqrt(Random.value)); Fx.Burst(c.kind == "fire" ? "fire" : "magic", q.Up(.3f), tint, c.kind == "fire" ? .6f : .3f, default, 8); } Net.rec = on; }
@@ -117,6 +130,13 @@ public partial class Player
         }
     }
     /** What stands between the hero and a blow. */
+    /** Everything that works on the hero right now: icon, colour, seconds left and what it does. */
+    public IEnumerable<(string icon, Color c, float left, string name)> Working()
+    {
+        float Of(string k) { float m = 0; foreach (var c in circles) if (c.kind == k && In(c)) m = Mathf.Max(m, c.t); return m; } Color stone = Rpg.Classes[1].color, warm = Rpg.Classes[3].color, bad = U.Hex(0xe0756c);
+        if (guardT > 0) yield return ("horn", stone, guardT, "30% less damage"); if (Of("dome") is > 0 and var d) yield return ("dome", stone, d, "Half damage"); if (shield >= 1) yield return ("shield", color, shieldT, $"Shield {Mathf.CeilToInt(shield)}"); if (Of("sanctuary") is > 0 and var s) yield return ("sanctuary", warm, s, Blessing > 1 ? "Healing, 20% more damage" : "Healing"); if (hotT > 0) yield return ("heart", warm, hotT, "Healing"); if (wardT > 0) yield return ("sun", warm, wardT, "Saved from death once");
+        foreach (var x in Rules.Working()) yield return x; if (burnN > 0) yield return ("flame", bad, burnN - 1 + burnT, "Burning"); if (poisonN > 0) yield return ("drop", U.Hex(0x86c98a), poisonN - 1 + poisonT, "Poisoned"); else if (slowT > .3f) yield return ("boots", bad, slowT, "Slowed");
+    }
     float Sheltered => (guardT > 0 ? .7f : 1) * (Domed ? .5f : 1);
     /** A friend's last gift: up again instead of falling. */
     bool Saved() { if (wardT <= 0) return false; wardT = 0; hp = Mathf.Round(maxHp * .33f); iframes = Mathf.Max(iframes, 1.5f); Fx.Burst("levelup", pos, U.Hex(0xffe0a0)); Game.sound.Play("heal"); return true; }

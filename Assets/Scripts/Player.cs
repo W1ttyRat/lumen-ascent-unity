@@ -3,14 +3,15 @@ using System; using System.Collections.Generic; using System.Linq; using UnityEn
 
 public partial class Player : IHero
 {
-    const float R = .4f, H = 1.8f, Run = 6.5f, Sprint = 9, JumpV = 8.95f, Jump2V = 8.2f, DodgeCost = 22, SprintCost = 13, HeavyCost = 18, DodgeTime = .46f, DodgeSpeed = 12.5f, ParryWindow = .2f, ChargeTap = .2f, ChargeFull = 1.1f, ComboWindow = .65f, MantleTime = .55f;
+    const float R = .4f, H = 1.8f, Run = 6.5f, Sprint = 9, JumpV = 8.95f, Jump2V = 8.2f, DodgeCost = 22, SprintCost = 13, HeavyCost = 18, DodgeTime = .46f, DodgeSpeed = 12.5f, ParryWindow = .2f, ComboWindow = .65f, MantleTime = .55f;
+    /** Seconds a heavy attack has to be held for each of its stages. */ public static readonly float[] Stages = { .5f, 1.05f, 1.75f };
     class Swing { public float dur, mult, range, angle, knock, stagger, shake, stop; public string next; }
     static readonly Dictionary<string, Swing> Swings = new() // angle is the whole cone in radians
     {
         ["attack1"] = new() { dur = .44f, mult = 1, range = 2.7f, angle = 2.3f, knock = 2.5f, stagger = .25f, next = "attack2", shake = .08f, stop = .045f }, ["attack2"] = new() { dur = .44f, mult = 1.1f, range = 2.7f, angle = 2.3f, knock = 2.5f, stagger = .25f, next = "attack3", shake = .08f, stop = .045f },
         ["attack3"] = new() { dur = .64f, mult = 1.7f, range = 3, angle = 2.7f, knock = 6, stagger = .6f, next = "attack1", shake = .18f, stop = .08f }, ["heavy"] = new() { dur = .9f, mult = 2.5f, range = 3.2f, angle = 2, knock = 9, stagger = 1, next = "attack1", shake = .28f, stop = .11f },
     };
-    class Act { public string name, kind, id; public float t, dur, yaw, power, spark; public bool hit; public Foe target; }
+    class Act { public string name, kind, id; public float t, dur, yaw, power, spark; public int stage; public bool hit; public Foe target; }
 
     public readonly Body body = new() { radius = R, height = H }; public readonly HeroModel model = new(); public readonly Dictionary<string, float> cd = Rpg.abilities.Keys.ToDictionary(k => k, _ => 0f);
     public Vector3 pos { get => body.pos; set => body.pos = value; }
@@ -43,21 +44,22 @@ public partial class Player : IHero
     (float yaw, Foe target) Aim(float range, float cone) { bool w = wish.sqrMagnitude > .05f; float b = w ? U.Yaw(wish) : camYaw; var t = FindTarget(range, b, cone); if (t == null && !w) t = FindTarget(range, yaw, cone); return (t != null ? YawTo(t) : b, t); }
 
     // ---------------------------------------------------------------- sword
-    bool StartAttack(bool heavy, float power = 0) // power 0..1: how long a heavy attack was charged
+    bool StartAttack(bool heavy, int stage = 0) // stage 0..3: how long a heavy attack was charged
     {
-        string name = heavy ? "heavy" : comboNext; var s = Swings[name]; bool far = kind.shot != null; var (y, t) = far ? Aim(kind.reach, 1.3f) : Aim((heavy ? 5.5f : 5) + kind.range, 2.4f); if (heavy) { if (!CanSpend) return false; Spend(HeavyCost * (1 + power * .5f)); }
-        Begin(name, "attack", s.dur * kind.dur * (power > 0 ? .7f : 1), y, t).power = power; attackBuf = heavyBuf = 0; blocking = false; combatT = 0; if (kind.sound == "swing" || heavy && !far) Game.sound.Play(heavy ? "swing_heavy" : "swing", 1, null, name == "attack3" ? .86f : 1); return true;
+        float power = stage / 3f; string name = heavy ? "heavy" : comboNext; var s = Swings[name]; bool far = kind.shot != null; var (y, t) = far ? Aim(kind.reach, 1.3f) : Aim((heavy ? 5.5f : 5) + kind.range, 2.4f); if (heavy) { if (!CanSpend) return false; Spend(HeavyCost * (1 + power * .5f)); }
+        var a = Begin(stage > 1 ? name + stage : name, "attack", s.dur * kind.dur * (stage switch { 0 => 1, 1 => .7f, 2 => .8f, _ => .95f }), y, t); a.name = name; a.power = power; a.stage = stage; attackBuf = heavyBuf = 0; blocking = false; combatT = 0; if (kind.sound == "swing" || heavy && !far) Game.sound.Play(heavy ? "swing_heavy" : "swing", 1, null, name == "attack3" ? .86f : 1); return true;
     }
     void StartCharge() { var (y, t) = kind.shot != null ? Aim(kind.reach, 1.3f) : Aim(5.5f + kind.range, 2.4f); Begin("charge", "charge", 30, y, t); heavyBuf = attackBuf = 0; blocking = false; combatT = 0; }
     void UpdateCharge(float dt)
     {
-        var a = action; float power = Mathf.Clamp01((a.t - ChargeTap) / (ChargeFull - ChargeTap)); a.yaw = Valid(a.target) ? YawTo(a.target) : camYaw; yaw = U.DampAngle(yaw, a.yaw, 14, dt); combatT = 0; if (!Game.input.Down("heavy")) { if (!StartAttack(true, power)) Cancel(); return; }
-        var tip = model.weaponTip.position; if (power > 0 && (a.spark -= dt) <= 0) { a.spark = .09f; Fx.Burst("magic", tip, Tint, .12f + .2f * power, default, 5); if (power < 1) Fx.Shake(.03f * power, .1f); } if (power >= 1 && !a.hit) { a.hit = true; model.HitFlash(); Fx.Burst("parry", tip, color); Game.sound.Play("crit", .6f); }
+        var a = action; float power = Mathf.Clamp01(a.t / Stages[2]); a.yaw = Valid(a.target) ? YawTo(a.target) : camYaw; yaw = U.DampAngle(yaw, a.yaw, 14, dt); combatT = 0; if (!Game.input.Down("heavy")) { if (!StartAttack(true, a.stage)) { Cancel(); model.Stop(); } return; }
+        var tip = model.weaponTip.position; if (a.t > .2f && (a.spark -= dt) <= 0) { a.spark = .09f; Fx.Burst("magic", tip, Tint, .12f + .1f * a.stage, default, 5); Fx.Shake(.02f * a.stage, .1f); }
+        if (a.stage < 3 && a.t >= Stages[a.stage]) { a.stage++; model.HitFlash(); Fx.Burst("gather", pos, Tint, .55f + .25f * a.stage); Fx.Burst("parry", tip, Tint, .5f + .3f * a.stage); Fx.Shake(.08f * a.stage, .2f); Game.sound.Play(a.stage > 2 ? "crit" : "levelup", .3f + .15f * a.stage, null, .8f + .25f * a.stage); }
     }
     void Strike()
     {
-        var a = action; var s = Swings[a.name]; float power = a.power; bool heavy = a.name == "heavy", fin = heavy || a.name == "attack3"; if (kind.sound != "swing") Game.sound.Play(kind.sound, kindId == "bell" ? .7f : .55f, null, kindId == "bell" ? fin ? 1.1f : 1.5f : fin ? .9f : 1.25f); if (kind.shot != null) { Throw(s, power, heavy, fin); return; } bool quake = kindId is "hammer" or "menhir";
-        int Cut() => Game.foes.DamageArc(pos, yaw, s.range + kind.range + power, Mathf.Min(s.angle * kind.angle, U.Tau * 1.2f), s.mult * kind.mult * (1 + 1.3f * power), new Blow { knock = s.knock * kind.knock * (1 + power * .6f), stagger = s.stagger * kind.stagger * (1 + power), kind = heavy ? "heavy" : "melee", element = element, finisher = fin }); int n = Cut(); if (kindId == "twinblade") later.Add((.13f, () => { if (alive) { Game.sound.Play("swing", .7f, null, 1.2f); Cut(); } }));
+        var a = action; var s = Swings[a.name]; float power = a.power; if (a.stage > 0) Unleash(a.stage, a.target); bool heavy = a.name == "heavy", fin = heavy || a.name == "attack3"; if (kind.sound != "swing") Game.sound.Play(kind.sound, kindId == "bell" ? .7f : .55f, null, kindId == "bell" ? fin ? 1.1f : 1.5f : fin ? .9f : 1.25f); if (kind.shot != null) { Throw(s, power, heavy, fin); return; } bool quake = kindId is "hammer" or "menhir";
+        int Cut() => Game.foes.DamageArc(pos, yaw, s.range + kind.range + power, Mathf.Min(s.angle * kind.angle, U.Tau * 1.2f), s.mult * kind.mult * (1 + 1.7f * power), new Blow { knock = s.knock * kind.knock * (1 + power * .6f), stagger = s.stagger * kind.stagger * (1 + power), kind = heavy ? "heavy" : "melee", element = element, finisher = fin }); int n = Cut(); if (kindId == "twinblade") later.Add((.13f, () => { if (alive) { Game.sound.Play("swing", .7f, null, 1.2f); Cut(); } }));
         if (n > 0 && kind.mend > 0) Send("glow", 12, kind.mend * Mathf.Min(n, 3) * (1 + Game.rpg.Sum("heal")), 0, 0); if (kindId == "bell") Fx.Burst("nova", Mid, Tint, .4f + (fin ? .2f : 0)); if (kindId == "menhir" && !fin) Fx.Burst("slam", pos + U.Dir(yaw) * 1.9f, Tint, .3f);
         if (fin && (element != null || quake || power > .5f))
         {
@@ -80,9 +82,9 @@ public partial class Player : IHero
     void FireAbility(string id)
     {
         var ab = Rpg.abilities[id]; int r = ab.rank; var t = action.target; if (Art(id, r, ab.mult, ab.heal, t)) return;
-        if (id == "wave") Launch(id, t, 0, ab.mult, r > 2); else if (id == "arrow") { foreach (float off in r > 1 ? new[] { 0, -.14f, .14f } : new[] { 0f }) Launch(id, t, off, ab.mult * (off != 0 ? .45f : 1)); Fx.Shake(.2f, .2f); }
+        if (id == "wave") { Launch(id, t, 0, ab.mult, r > 2); Fx.Burst("loosed", Mid + U.Dir(yaw) * .6f, color, .7f, default, 12); } else if (id == "arrow") { foreach (float off in r > 1 ? new[] { 0, -.14f, .14f } : new[] { 0f }) Launch(id, t, off, ab.mult * (off != 0 ? .45f : 1)); Fx.Burst("loosed", Mid + U.Dir(yaw) * .8f, color); Fx.Shake(.2f, .2f); }
         else if (id == "nova") { float rad = r > 1 ? 8.7f : 6.5f, mult = ab.mult; void Blast(float m) { Game.foes.DamageRadius(pos, rad, mult * m, new Blow { knock = 10 * m, kind = "nova" }); Fx.Burst("nova", Mid, color, rad / 6.5f); Fx.Shake(.35f * m, .35f); } Blast(1); if (r > 0) later.Add((.45f, () => Blast(.55f))); if (r > 2) later.Add((.9f, () => Blast(.55f))); }
-        else { shield = Mathf.Max(shield, ab.shield); shieldT = 8; shieldUp = true; Heal(maxHp * ab.heal); Fx.Burst("magic", Mid, color); }
+        else { shield = Mathf.Max(shield, ab.shield); shieldT = 8; shieldUp = true; Heal(maxHp * ab.heal); Fx.Burst("aegis", Mid, color); }
     }
     void EndShield() { if (!shieldUp) return; shieldUp = false; if (Rpg.abilities["aegis"].rank < 1) return; Game.foes.DamageRadius(pos, 5, 1.8f, new Blow { knock = 9, kind = "nova" }); Fx.Burst("nova", Mid, color, .75f); Game.sound.Play("shield_break"); Fx.Shake(.25f, .25f); }
     void Launch(string id, Foe t, float off, float mult, bool back = false)

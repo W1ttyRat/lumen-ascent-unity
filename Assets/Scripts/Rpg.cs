@@ -99,6 +99,8 @@ public partial class Rpg
     void QueueSave() { active = true; if (saveAt < 0) saveAt = Time.unscaledTime + .4f; }
     public void Update(float dt) { if (saveAt >= 0 && Time.unscaledTime > saveAt) Save(); powerT -= dt; mirage -= dt; if (struck) { struck = false; mirage = 0; } float grow = (Power6 == "root" ? .01f : 0) + Sum("regrow"); if (grow > 0 && Game.player.alive && Game.state == "playing") Game.player.Regen(st[2] * grow * dt); }
 
+    /** Passive skills that work right now, for the row of icons. */
+    public IEnumerable<(string icon, Color c, float left, string name)> Working() { if (Game.time < tranceEnd) yield return ("claw", cls.color, tranceEnd - Game.time, $"{trance * (Sum("trance") + Sum("grudge")) * 100:0}% more damage"); if (Game.time < bright) yield return ("moth", cls.color, bright - Game.time, $"{Sum("eclipse") * 100:0}% more damage"); }
     float powerT, mirage; bool struck;
     /** The full sun set: the next hit after a dodge lands twice as hard. Every enemy the same blow touches counts, so it is spent a frame later. */
     public void Dodged() { if (Power6 == "sun") mirage = 3; }
