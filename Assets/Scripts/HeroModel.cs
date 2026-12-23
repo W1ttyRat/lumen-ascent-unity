@@ -2,7 +2,7 @@
 using System; using System.Collections.Generic; using UnityEngine;
 public class HeroModel
 {
-    public readonly Rig rig; public readonly Transform weaponBase, weaponTip, muzzle; public bool grounded = true, climbing, blocking, sprinting; public float vy, climbPhase; public string element;
+    public readonly Motion motion; public readonly Rig rig; public readonly Transform weaponBase, weaponTip, muzzle; public bool grounded = true, climbing, blocking, sprinting; public float vy, climbPhase; public string element;
     public static readonly Dictionary<string, int[]> Skins = new() { ["aurora"] = new[] { 0x12e6ff, 0x18ff9a, 0x66727f, 0x9a8d78, 0x143642 }, ["solar"] = new[] { 0xffc23a, 0xff8a10, 0x75665a, 0xc08a3c, 0x4a2a0a }, ["void"] = new[] { 0x8a3bff, 0xff38d8, 0x5f5876, 0x8d7fae, 0x2a1a49 }, ["crimson"] = new[] { 0xff1a22, 0xff5a18, 0x685a5e, 0xa0664e, 0x560b10 }, ["wild"] = new[] { 0x7dff4a, 0xffe08a, 0x5a5240, 0x8a6a3a, 0x1c3a14 }, ["rime"] = new[] { 0xbff2ff, 0x5ab4ff, 0x8a9cae, 0xd8ecf6, 0x1e4a72 }, ["dragon"] = new[] { 0xff6a14, 0xffc83a, 0x2e2422, 0x8a3a18, 0x4a0e06 }, ["blood"] = new[] { 0xff0a28, 0xff4a4a, 0x1a0c10, 0x9a1420, 0x3a0008 }, ["prism"] = new[] { 0xffffff, 0xffffff, 0x16161f, 0xe8ecff, 0x0b0a16 }, ["seraph"] = new[] { 0xfff0b8, 0xffc04a, 0xd6d2c6, 0xe0b050, 0xb8a888 }, ["widow"] = new[] { 0xff2a50, 0xff7a9a, 0x1e1a20, 0x5a1a28, 0x14060c }, ["foxfire"] = new[] { 0x4ab8ff, 0xb8f0ff, 0xc4ccd6, 0xb83a30, 0xa02820 } };
     public static readonly Dictionary<string, int[]> Aura = new() { ["fire"] = new[] { 0xff7a1e, 0xff3a08, 0x7a5a50 }, ["ice"] = new[] { 0x8fe4ff, 0x4aa8ff, 0xa8c6d8 }, ["lightning"] = new[] { 0xc4b0ff, 0x7a5cff, 0x80789a } };
     static readonly int[] TierTrim = { 0x6f757c, 0x92704a, 0xa4a9b2, 0xb88f48, 0xd9a850 };
@@ -13,7 +13,7 @@ public class HeroModel
 
     public HeroModel()
     {
-        rig = new Rig("hero", "Hero"); var d = rig.data; muzzle = rig.muzzle; sword = rig.Bone("sword"); hand = rig.Bone("handR"); chest = rig.Bone("chest"); P = rig.Pose(); Q = rig.Pose(); R = rig.Pose(); prev = rig.Pose();
+        rig = new Rig("hero", "Hero"); motion = new Motion(rig, true); var d = rig.data; muzzle = rig.muzzle; sword = rig.Bone("sword"); hand = rig.Bone("handR"); chest = rig.Bone("chest"); P = rig.Pose(); Q = rig.Pose(); R = rig.Pose(); prev = rig.Pose();
         idle = d.Find("idle"); block = d.Find("block"); up = d.Find("airup"); down = d.Find("airdown"); climb = d.Find("climb"); loco = Array.FindAll(d.clips, c => c.name == "loco"); body = rig.Skin(d.FindPart("armor0")); weapon = rig.Skin(d.FindPart("sword0"));
         weaponBase = new GameObject("base").transform; weaponTip = new GameObject("tip").transform; weaponBase.SetParent(sword, false); weaponTip.SetParent(sword, false); cape = new Cape(d.FindPart("cape"), rig); regalia = new Regalia(chest, rig.Bone("head")); SetSkin(skin); SetWeapon(0, "sword", null); Update(0);
     }
@@ -60,7 +60,7 @@ public class HeroModel
             rig.Mix(P, R, actW * Mathf.Lerp(.45f, 1, low), actW, actW * low); if (fade >= .2f) act = null;
         }
         bool stow = climbing || act != null && name == "mantle" && actT < .75f; if (stow != stowed) { stowed = stow; drawn = 0; sword.SetParent(stow ? chest : hand, false); if (stow) sword.SetLocalPositionAndRotation(new Vector3(.14f, .27f, -.2f), Quaternion.LookRotation(new Vector3(-.52f, -.85f, 0), new Vector3(-.85f, .52f, 0))); }
-        rig.Apply(P, stowed ? sword : null); drawn = Mathf.Min(1, drawn + dt * 6); sword.localScale = Vector3.one * Mathf.Max(.02f, U.Smooth(0, 1, drawn));
+        rig.Apply(P, stowed ? sword : null); if (rig.go.activeInHierarchy) motion.Apply(dt, climbing ? "climb" : act != null ? name : null, Mathf.Clamp01(actT), dying); drawn = Mathf.Min(1, drawn + dt * 6); sword.localScale = Vector3.one * Mathf.Max(.02f, U.Smooth(0, 1, drawn));
         float k = snap ? 1 : 1 - Mathf.Exp(-7 * dt); snap = false; for (int i = 0; i < 5; i++) now[i] = Color.Lerp(now[i], want[i], k); flash = Mathf.Max(0, flash - dt * 6); boostT = Mathf.Max(0, boostT - dt); boost = U.Damp(boost, boostT > 0 ? .35f : blocking ? .15f : 0, 8, dt); glow = U.Damp(glow, dying ? .45f : 1, 5, dt);
         foreach (var m in new[] { body.material, cape.mesh.material, weapon.material }) m.SetFloat("_Rainbow", skin == "prism" ? 1 : 0); Paint(body.material); Paint(cape.mesh.material); var wm = weapon.material; Paint(wm); if (element != null) { var c = Aura[element]; wm.SetColor("_A", U.Hex(c[0]).gamma); wm.SetColor("_B", U.Hex(c[1]).gamma); wm.SetColor("_MetalCol", U.Hex(c[2]).gamma); }
         if (rig.go.activeSelf) { cape.Update(dt); regalia.Update(dt, airW, speed, dissolve < .3f); }
