@@ -82,6 +82,9 @@ public static class LumenImport
         var p = AssetDatabase.LoadAssetAtPath<PanelSettings>(ui + "Panel.asset"); if (!p) { p = ScriptableObject.CreateInstance<PanelSettings>(); AssetDatabase.CreateAsset(p, ui + "Panel.asset"); } p.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ui + "Theme.tss"); p.scaleMode = PanelScaleMode.ScaleWithScreenSize; p.referenceResolution = new Vector2Int(1600, 900); p.screenMatchMode = PanelScreenMatchMode.Expand; EditorUtility.SetDirty(p); AssetDatabase.SaveAssets(); Debug.Log("LUMEN EFFECTS DONE");
     }
 
+    /** Clothes and moves of the classes, from Tools/export/classes.js. */
+    [MenuItem("Lumen/Import classes")] public static void Classes() { const string at = Out + "/Resources/classes.asset"; AssetDatabase.DeleteAsset(at); Rig("classes"); foreach (var m in meshes) AssetDatabase.AddObjectToAsset(m, at); AssetDatabase.SaveAssets(); Debug.Log("LUMEN CLASSES DONE"); }
+
     [MenuItem("Lumen/Import wings and horns")] public static void Regalia()
     {
         var b = Load("regalia"); foreach (var n in b.nodes) { var m = mats[n.materials[0]]; bool halo = n.name.EndsWith("_halo"); m.SetFloat("_Rough", .45f); m.SetFloat("_Metal", .1f); m.SetFloat("_Glow", halo ? 1 : n.name.StartsWith("rime") || n.name.StartsWith("blood") ? .65f : n.name.StartsWith("widow") ? .55f : n.name.StartsWith("foxfire") ? .8f : n.name.StartsWith("seraph") ? .33f : .4f); if (n.name.StartsWith("prism")) { m.SetFloat("_Rainbow", 1.5f); m.SetFloat("_Rough", .12f); m.SetFloat("_Metal", .25f); m.SetFloat("_Glow", 0); } if (halo) { m.SetColor("_Emission", m.GetColor("_Color")); m.SetFloat("_Glow", 0); m.SetColor("_Color", Color.black); } EditorUtility.SetDirty(m); }
@@ -90,7 +93,7 @@ public static class LumenImport
 
     static BundleJ Load(string name)
     {
-        set = name; bin = File.ReadAllBytes(In + name + ".bin"); B = JsonUtility.FromJson<BundleJ>(File.ReadAllText(In + name + ".json")); meshes = B.meshes.Select((m, i) => MeshOf(m, i)).ToArray(); mats = B.materials.Select((m, i) => MaterialOf(m, i)).ToArray(); return B;
+        set = name; bin = File.ReadAllBytes(In + name + ".bin"); B = JsonUtility.FromJson<BundleJ>(File.ReadAllText(In + name + ".json")); meshes = B.meshes.Select((m, i) => MeshOf(m, i)).ToArray(); mats = name == "classes" ? new[] { AssetDatabase.LoadAssetAtPath<RigData>(Out + "/Resources/hero.asset").FindPart("armor0").material } : B.materials.Select((m, i) => MaterialOf(m, i)).ToArray(); return B; // the classes wear the hero's material
     }
     static Mesh MeshOf(MeshJ j, int id)
     {
@@ -129,7 +132,7 @@ public static class LumenImport
             m.boneWeights = Enumerable.Range(0, n).Select(i => { int o = i * 4; return new BoneWeight { boneIndex0 = (int)si[o], boneIndex1 = (int)si[o + 1], boneIndex2 = (int)si[o + 2], boneIndex3 = (int)si[o + 3], weight0 = sw[o], weight1 = sw[o + 1], weight2 = sw[o + 2], weight3 = sw[o + 3] }; }).ToArray(); m.bindposes = Binds();
         }
         var idx = new int[j.indices]; Buffer.BlockCopy(bin, j.indexOffset, idx, 0, idx.Length * 4); m.subMeshCount = j.groups.Length; for (int g = 0; g < j.groups.Length; g++) m.SetTriangles(idx, j.groups[g].start, j.groups[g].count, g, false);
-        m.RecalculateBounds(); return Asset(m, $"Meshes/{set}/{m.name}.asset");
+        m.RecalculateBounds(); return set == "classes" ? m : Asset(m, $"Meshes/{set}/{m.name}.asset");
     }
     static Matrix4x4 M(float[] f, int o) { var m = new Matrix4x4(); for (int k = 0; k < 16; k++) m[k] = f[o + k]; return m; }
     static Matrix4x4[] Binds() => B.rig.bones.Select((_, i) => M(B.rig.bind, i * 16)).ToArray();

@@ -11,7 +11,7 @@ import { createMerchant } from '@game/merchant.js';
 import { createVfx } from '@game/vfx.js';
 import { createAudio, renderSound, renderLoop } from '@game/audio.js';
 import { renderBossSample, renderBossTheme } from '@game/bossmusic.js';
-import { createHero } from '@game/hero.js'; import { createRegalia } from '@game/regalia.js';
+import { createHero, classes } from '@game/hero.js'; import { createRegalia } from '@game/regalia.js';
 import { createLevel as level1 } from '@game/levels/level1.js';
 import { createLevel as level2 } from '@game/levels/level2.js';
 import { createLevel as level3 } from '@game/levels/level3.js';
@@ -151,6 +151,19 @@ async function exportHero(G) {
   act('axe', 'attack1', 'haft1'); act('hammer', 'attack2', 'haft2'); act('axe', 'heavy', 'haft3'); for (const [a, as] of [['attack1', 'spear1'], ['attack2', 'spear2'], ['heavy', 'spear3'], ['charge', 'spearcharge']]) act('spear', a, as);
   const at = (o) => { let p = o.parent; while (!p.isBone) p = p.parent; return { bone: p.name, pos: mx(o.position) }; }; h.setWeaponTier(0); bk.save(skel, { height: h.height, radius: h.radius, muzzle: at(h.muzzle) }); await b.save(); h.object.removeFromParent();
 }
+/** Clothes, stances and moves of the classes, for the same skeleton as the hero. */
+async function exportClasses(G) {
+  const b = new Bundle('classes'), h = createHero(G), skel = h.meshes.body.skeleton, bk = new Baker(b, h.object, skel.bones, false), S = h.state, st = classes.stances;
+  for (const id in classes.outfits) { const K = classes.outfits[id](); for (let t = 0; t < 3; t++) { h.meshes.body.geometry = K.build(t * 2); await b.node(h.meshes.body, `${id}${t}`); } } h.setArmorTier(0);
+  const calm = () => { h.stop(); h.setLocomotion(0); h.setPose({ grounded: true, vy: 0, climbing: false, blocking: false, sprinting: false }); for (let i = 0; i < 40; i++) h.update(0.1); };
+  for (const k of ['shield', 'haul', 'weaver', 'keeper']) {
+    st.use(k); calm(); let f = []; for (let i = 0; i < 145 + 15; i++) { f.push(bk.frame()); h.update(0.1); } bk.clip('idle-' + k, bk.loop(f, 145), { seconds: 14.5 });
+    for (const v of [1.5, 3, 4.5, 6.5, 9]) for (let d = 0; d < 8; d++) { f = []; for (let q = 0; q < 24; q++) { S.speed = S.target = v; S.dir = S.dirT = (d * Math.PI) / 4; S.sprint = v > 8 ? 1 : 0; S.phase = q / 24; h.setPose({ sprinting: v > 8 }); h.update(1e-5); f.push(bk.frame()); } bk.clip('loco-' + k, f, { speed: v, dir: (-d * 45 + 360) % 360 }); }
+    calm(); h.setPose({ blocking: true }); for (let i = 0; i < 30; i++) h.update(0.1); bk.clip('block-' + k, [bk.frame()]);
+  }
+  st.use(null); for (const a of classes.acts) { calm(); h.play(a, 8); const f = []; for (let i = 0; i <= 80; i++) { h.update(i ? 0.1 : 0.0001); if (i % 2 === 0) f.push(bk.frame()); } bk.clip(a.replace('_spin', ''), f); }
+  bk.save(skel, { height: h.height, radius: h.radius, muzzle: { bone: 'handL', pos: [0, 0, 0] } }); await b.save(); h.object.removeFromParent();
+}
 async function exportFoe(G, type, make) {
   const m = make(G), flat = !!m.D, b = new Bundle('foe-' + type), meshes = []; m.object.traverse((o) => o.isSkinnedMesh && meshes.push(o)); const skel = meshes[0].skeleton, bk = new Baker(b, m.object, skel.bones, flat);
   for (const [i, o] of meshes.entries()) await b.node(o, `${type}${i}`);
@@ -237,6 +250,7 @@ async function exportAudio() {
   if (want('level')) await exportLevel(G, level);
   if (want('props')) { G.scene.remove(level.group); const world = createWorld(G), arena = createArena(G); G.rpg = { restock: nop }; world.load(level); arena.load(level); await (WORLD > 1 ? exportOwnProps : exportProps)(G, level, world, arena); }
   if (want('hero')) await exportHero(G);
+  if (want('classes')) await exportClasses(G);
   for (const t of ['goblin', 'archer', 'brute', 'mossking']) if (want(t)) await exportFoe(G, t, forest[t]); for (const [set, names] of [[frost, ['wolf', 'wraith', 'frostguard', 'jotunn']], [ember, ['imp', 'hellhound', 'alphahound', 'emberknight', 'warlord']]]) for (const t of names) if (want(t) && only && set[t]) await exportFoe(G, t, set[t]); for (const set of [desert, astral, brood, fox, gorgon, arcane, dragon]) for (const t in set) if (only && want(t) && t !== 'mimic') await exportFoe(G, t, set[t]); if (want('mimic')) await exportFoe(G, 'mimic', brood.mimic);
   if (want('regalia')) await exportRegalia(); if (want('fx')) await exportFx(G); if (want('audio')) await exportAudio(); if (only && want('audio2')) await exportAudio2(); if (only && want('audio3')) await exportAudio3();
   window.READY = true;
