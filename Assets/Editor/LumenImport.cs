@@ -54,7 +54,7 @@ public static class LumenImport
     static byte[] bin; static BundleJ B; static string set; static Mesh[] meshes; static Material[] mats;
     static Vector3 V(float[] a) => new(a[0], a[1], a[2]);
     static float[] F(int off, int n) { var a = new float[n]; Buffer.BlockCopy(bin, off, a, 0, n * 4); return a; }
-    static T Asset<T>(T o, string path) where T : UnityEngine.Object { path = $"{Out}/{path.Replace('|', '-')}"; Directory.CreateDirectory(Path.GetDirectoryName(path)); var old = AssetDatabase.LoadAssetAtPath<T>(path); if (old) { EditorUtility.CopySerialized(o, old); return old; } AssetDatabase.CreateAsset(o, path); return o; }
+    static T Asset<T>(T o, string path) where T : UnityEngine.Object { path = $"{Out}/{path.Replace('|', '-')}"; Directory.CreateDirectory(Path.GetDirectoryName(path)); var old = AssetDatabase.LoadAssetAtPath<T>(path); if (old && old is not Mesh /* a copied mesh keeps its old corners: write it anew */) { EditorUtility.CopySerialized(o, old); return old; } AssetDatabase.CreateAsset(o, path); return o; }
     // nested number lists are the one thing Unity's JSON reader cannot take
     static string Fix(string s) => System.Text.RegularExpressions.Regex.Replace(s, @"""(loot|marks)"":\[(\[.*?\])\]", m => $"\"flat{char.ToUpper(m.Groups[1].Value[0])}{m.Groups[1].Value[1..]}\":[" + System.Text.RegularExpressions.Regex.Replace(m.Groups[2].Value, @"\[(.*?)\]", "{\"v\":[$1]}") + "]");
 
