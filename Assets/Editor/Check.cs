@@ -8,7 +8,7 @@ public static class Check
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)] static void Before()
     {
         if (Mode == null) return; Game.manual = true; Rpg.test = true; Application.runInBackground = true; Application.logMessageReceived += (m, st, t) => { if (t is LogType.Error or LogType.Exception or LogType.Assert && !st.Contains("UnityEditor.Search") && ++errors < 12) Say("ERROR " + m.Split('\n')[0] + " @ " + string.Join(" < ", st.Split('\n').Where(x => x.Contains("Assets/Scripts")).Take(3).Select(x => x[(x.IndexOf("(at ") + 4)..].Trim(')')))); };
-        Directory.CreateDirectory("Shots"); var p = Resources.Load<PanelSettings>("Ui/Panel"); uiRt = new RenderTexture(1600, 900, 24); p.targetTexture = uiRt; p.clearColor = true; p.colorClearValue = Color.clear; rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); began = EditorApplication.timeSinceStartup; run.Push(Mode switch { "bot" => Bot.Play(), "host" or "guest" => Duo.Play(Mode == "host"), "text" => Letters(), "pack" => Pack(), "motion" => Moves(), "classes" => Classes(), "scenes" => Scenes(), _ => Tour() }); EditorApplication.update += Tick;
+        Directory.CreateDirectory("Shots"); var p = Resources.Load<PanelSettings>("Ui/Panel"); uiRt = new RenderTexture(1600, 900, 24); p.targetTexture = uiRt; p.clearColor = true; p.colorClearValue = Color.clear; rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); began = EditorApplication.timeSinceStartup; run.Push(Mode switch { "bot" => Bot.Play(), "host" or "guest" => Duo.Play(Mode == "host"), "text" => Letters(), "pack" => Pack(), "weapons" => Weapons(), "portrait" => Portrait(), "motion" => Moves(), "classes" => Classes(), "scenes" => Scenes(), _ => Tour() }); EditorApplication.update += Tick;
     }
     public static void Say(string s) => Debug.Log($"LUMEN {s}");
     static void Tick()
@@ -60,7 +60,7 @@ public static class Check
         Rpg.test = true;
     }
     /** The view from a place, cut to a square in the middle, added to a strip. */
-    static IEnumerator Shoot(List<Color32[]> strip, Vector3 from, Vector3 at) { Game.cam.transform.position = from; Game.cam.transform.LookAt(at); yield return null; yield return null; var t = Grab(rt); strip.Add(t.GetPixels(620, 270, 360, 360).Select(c => (Color32)c).ToArray()); UnityEngine.Object.Destroy(t); }
+    static IEnumerator Shoot(List<Color32[]> strip, Vector3 from, Vector3 at) { Game.cam.transform.position = from; Game.cam.transform.LookAt(at); yield return null; Fx.Update(0); Game.cam.Render(); var t = Grab(rt); strip.Add(t.GetPixels(620, 270, 360, 360).Select(c => (Color32)c).ToArray()); UnityEngine.Object.Destroy(t); }
     static void Strip(List<Color32[]> s, string name) { var t = new Texture2D(360 * s.Count, 360); for (int i = 0; i < s.Count; i++) t.SetPixels32(i * 360, 0, 360, 360, s[i]); File.WriteAllBytes($"Shots/{W}move-{name}.png", t.EncodeToPNG()); }
     /** Strips of the moves of the hero, the enemies and the boss, seen from the side. */
     static IEnumerator Moves()
@@ -75,6 +75,36 @@ public static class Check
         var b = F.boss; Go(Game.level.Gate, b.pos); for (int i = 0; i < 1500 && !b.active || Game.state == "cutscene"; i++) { Game.input.Tap("jump"); Steps(.016f); } Steps(2); Game.ui.Show(null); foreach (var a in F.Attacks.Take(3)) { P.hp = P.maxHp; var s = new List<Color32[]>(); F.Force(a); for (int i = 0; i < 8; i++) { yield return Shoot(s, b.Mid + Vector3.Cross(Vector3.up, U.Dir(b.vyaw)) * (b.height * 1.6f + 3), b.Mid); Steps(.2f); } Strip(s, "boss-" + a); }
     }
     static void Ok(string what, bool ok) { if (ok) Say("ok, " + what); else Debug.LogError("WRONG, " + what); }
+    /** Photographs the world's boss from the side, from the front and close to the face. */
+    static IEnumerator Portrait()
+    {
+        var P = Game.player; var b = Game.foes.boss; Game.input.fake = true; Steps(.5f); yield return Wait(1); Game.I.Begin(true); Game.ui.Show(null); Go(Game.level.Gate, b.pos); for (int i = 0; i < 1500 && !b.active || Game.state == "cutscene"; i++) { Game.input.Tap("jump"); Steps(.016f); } Steps(1.5f); b.state = "stagger"; b.stateDur = 1e6f; P.Restore(); Go(b.pos + U.Dir(b.vyaw + 2.6f) * 12, b.pos); Steps(1); Game.ui.Show(null);
+        var f = U.Dir(b.vyaw); var r = U.Right(b.vyaw); var head = b.model.root.GetComponentsInChildren<Transform>().First(x => x.name == "head").position; int n = 0;
+        foreach (var (from, at, fov) in new[] { (b.Mid + r * 9 + Vector3.up, b.Mid, 45f), (b.Mid + f * 9 + r * 4 + Vector3.up, b.Mid, 45f), (head + f * 3.5f + r * 2.2f + Vector3.up * .3f, head + f * .3f, 30f), (head + r * 4, head + f * .3f, 30f) })
+        {
+            float old = Game.cam.fieldOfView; Game.cam.transform.position = from; Game.cam.transform.LookAt(at); Game.cam.fieldOfView = fov; yield return null; Game.cam.Render(); var t = Grab(rt); File.WriteAllBytes($"Shots/{W}portrait{n++}.png", t.EncodeToPNG()); UnityEngine.Object.Destroy(t); Game.cam.fieldOfView = old;
+        }
+        Say("photographed " + b.def.name);
+    }
+    /** Photographs what each weapon leaves behind, one sheet a weapon: a row for steel, fire, ice and lightning, in it a light finisher, a quick heavy blow and a fully charged one. */
+    static IEnumerator Weapons()
+    {
+        var P = Game.player; var F = Game.foes; var g = Game.rpg; Game.input.fake = true; Steps(.5f); yield return Wait(1); Game.I.Begin(true); g.AddGold(900000); Game.ui.Show(null); var spot = F.list.First(x => !x.isBoss && x.alive); F.list.RemoveAll(x => x != spot); var at = Game.level.arena; float r = Game.level.arenaRadius * .5f;
+        g.Become(Hero ?? "dawnblade"); foreach (var kind in g.cls.kinds)
+        {
+            var sheet = new Texture2D(360 * 7, 360 * 4); int row = 3; foreach (var el in new[] { null, "fire", "ice", "lightning" })
+            {
+                var it = g.Roll(20, "chest", true, "weapon", 3, kind, null); it.element = el; it.set = null; g.Add(it, true); g.Equip(it); var s = new List<Color32[]>(); bool far = Rpg.Weapons[kind].shot != null;
+                IEnumerator Blow(string key, float held, params float[] when)
+                {
+                    spot.pos = at; Go(at + Vector3.back * (far ? 5 : 2.2f), at); P.Restore(); P.hp = P.maxHp; Steps(4); spot.pos = at; spot.hp = spot.maxHp = 1e7f; spot.state = "stagger"; spot.stateDur = 1e6f; Go(at + Vector3.back * (far ? 5 : 2.2f), at); P.Restore(); Steps(.1f); if (held > 0) { Game.input.keep.Add(key); for (float t = 0; t < held; t += .016f) { P.camYaw = P.yaw; Steps(.016f); } Game.input.keep.Clear(); } else { Game.input.Tap(key); Game.I.Step(.016f); }
+                    if (key == "attack") for (int i = 0; i < 300 && P.Move != "attack3"; i++) { if (i % 6 == 0) { Game.input.Tap("attack"); Game.I.Step(.016f); } Steps(.016f); } float hp = spot.hp; for (int i = 0; i < 110 && spot.hp >= hp; i++) Steps(.016f); float now = 0; foreach (float w in when) { Steps(w - now); now = w; yield return Shoot(s, P.pos + new Vector3(4.2f, 4.6f, -2.6f) * (far ? 1.4f : 1), P.pos + U.Dir(P.yaw) * (far ? 3 : 1.4f) + Vector3.up * .5f); }
+                }
+                yield return Blow("attack", 0, .08f); yield return Blow("heavy", .05f, .08f, .4f, 1.2f); yield return Blow("heavy", Player.Stages[2] + .12f, .08f, .4f, 1.2f); for (int i = 0; i < s.Count; i++) sheet.SetPixels32(i * 360, row * 360, 360, 360, s[i]); row--;
+            }
+            File.WriteAllBytes($"Shots/weapon-{kind}.png", sheet.EncodeToPNG()); Say("photographed the " + kind);
+        }
+    }
     /** Every class: takes each of its weapons and abilities to an enemy, plain and fully upgraded, and checks that they do what they promise. */
     static IEnumerator Classes()
     {
@@ -93,16 +123,16 @@ public static class Check
             }
             float least = 0; for (int st = 0; st < 4; st++) // a held heavy attack, let go at each stage
             {
-                var h = new List<Color32[]>(); bool far = Rpg.Weapons[g.Worn("weapon").kind].shot != null; Face(far ? 6 : 2.3f); float hp = spot.hp, held = st == 0 ? .05f : Player.Stages[st - 1] + .12f, seen = 0; Game.input.keep.Add("heavy"); IEnumerator Look() => Shoot(h, P.pos.Up(1.5f) + Vector3.Cross(Vector3.up, U.Dir(P.yaw)) * 6.5f + U.Dir(P.yaw) * 1.5f, P.pos.Up(1.3f) + U.Dir(P.yaw) * .8f);
-                for (float t = 0; t < held; t += 1 / 60f) { P.camYaw = P.yaw; Steps(.016f); if ((seen += 1 / 60f) > .58f) { seen = 0; yield return Look(); } } Game.input.keep.Clear(); for (int i = 0; i < 8; i++) { Steps(i < 6 ? .13f : .3f); yield return Look(); } Strip(h, "heavy" + st); Steps(2); float did = (hp - spot.hp) / g.st[0]; Ok($"heavy stage {st}: {did:0.00} of attack, before {least:0.00}", did > least * (st == 0 ? 1 : .7f)); least = Mathf.Max(did, least);
+                var h = new List<Color32[]>(); bool far = Rpg.Weapons[g.Worn("weapon").kind].shot != null; Face(far ? 6 : 2.3f); spot.state = "stagger"; spot.stateDur = 1e6f; /* a target that hits back breaks the charge */ float hp = spot.hp, held = st == 0 ? .05f : Player.Stages[st - 1] + .12f, seen = 0; Game.input.keep.Add("heavy"); IEnumerator Look() => Shoot(h, P.pos.Up(1.5f) + Vector3.Cross(Vector3.up, U.Dir(P.yaw)) * 6.5f + U.Dir(P.yaw) * 1.5f, P.pos.Up(1.3f) + U.Dir(P.yaw) * .8f);
+                for (float t = 0; t < held; t += 1 / 60f) { P.camYaw = P.yaw; Steps(.016f); if ((seen += 1 / 60f) > .58f) { seen = 0; yield return Look(); } } Game.input.keep.Clear(); for (int i = 0; i < 8; i++) { Steps(i < 6 ? .13f : .3f); yield return Look(); } Strip(h, "heavy" + st); Steps(2); float did = (hp - spot.hp) / g.st[0]; Ok($"heavy stage {st}: {did:0.00} of attack, before {least:0.00}", did > least * (st == 0 ? 1 : .7f)); least = Mathf.Max(did, least); spot.stateDur = 0;
             }
             for (int full = 0; full < 2; full++)
             {
                 if (full == 1) { foreach (var a in k.abilities) for (int i = 0; i < 3; i++) Ok($"{a.id} rank {i + 1}", g.Upgrade(a.id)); for (int turn = 0; turn < 5; turn++) foreach (var s in k.skills) while (g.Learn(s.id)) { } Ok($"skills learned, {g.skills.Count(s => s.rank > 0)} of 15", g.skills.Sum(s => s.rank) == 23); }
                 for (int i = 0; i < 4; i++)
                 {
-                    var a = k.abilities[i]; float d = a.id is "nova" or "challenge" or "stillness" or "mend" or "blink" ? 2.2f : 7; Face(d); P.hp = Mathf.Round(P.maxHp * .4f); float hp = spot.hp, life = P.hp, energy = P.energy; var at = P.pos; Game.input.Tap("ability" + (i + 1)); Game.I.Step(.016f); Steps(.5f); yield return Snap($"{a.id}{full}"); Ok($"{a.id} cost {a.cost}", P.energy < energy - a.cost * .5f || P.Guarded); Steps(1.2f); bool circle = P.Circles > 0, guard = P.Guarded; if (a.id is "comet" or "dome" or "sanctuary" or "mountain" or "starfall") yield return Snap($"{a.id}{full}-late"); Steps(1.8f);
-                    bool fine = a.id switch { "aegis" => P.shield > 0, "challenge" => spot.dare == P && guard, "dome" => circle && guard, "sanctuary" => circle && P.hp > life, "mend" => P.hp > life + P.maxHp * .1f, "dawn" => P.shield > P.maxHp * .15f, "blink" => U.Flat(P.pos, at) > 3 && spot.hp < hp, _ => spot.hp < hp }; Ok($"{a.id}{(full == 1 ? " with every upgrade" : "")}: {(hp - spot.hp) / g.st[0]:0.0} of attack, life {life:0} to {P.hp:0}, shield {P.shield:0}", fine); Steps(6);
+                    var a = k.abilities[i]; float d = a.id is "nova" or "challenge" or "stillness" or "mend" or "blink" ? 2.2f : 7; Face(d); if (a.id is "sanctuary" or "dawn") { spot.state = "stagger"; spot.stateDur = 1e6f; } /* its blows would hide the healing and the shield */ P.hp = Mathf.Round(P.maxHp * .4f); float hp = spot.hp, life = P.hp, energy = P.energy; var at = P.pos; Game.input.Tap("ability" + (i + 1)); Game.I.Step(.016f); Steps(.5f); yield return Snap($"{a.id}{full}"); Ok($"{a.id} cost {a.cost}", P.energy < energy - a.cost * .5f || P.Guarded); Steps(1.2f); bool circle = P.Circles > 0, guard = P.Guarded; if (a.id is "comet" or "dome" or "sanctuary" or "mountain" or "starfall") yield return Snap($"{a.id}{full}-late"); Steps(1.8f);
+                    bool fine = a.id switch { "aegis" => P.shield > 0, "challenge" => spot.dare == P && guard, "dome" => circle && guard, "sanctuary" => circle && P.hp > life, "mend" => P.hp > life + P.maxHp * .1f, "dawn" => P.shield > P.maxHp * .15f, "blink" => U.Flat(P.pos, at) > 3 && spot.hp < hp, _ => spot.hp < hp }; Ok($"{a.id}{(full == 1 ? " with every upgrade" : "")}: {(hp - spot.hp) / g.st[0]:0.0} of attack, life {life:0} to {P.hp:0}, shield {P.shield:0}", fine); if (a.id is "sanctuary" or "dawn") spot.stateDur = 0; Steps(6);
                 }
             }
             Game.I.Panel("skills"); yield return Wait(.4f); yield return Snap("skills-" + k.id); Game.I.Resume();
