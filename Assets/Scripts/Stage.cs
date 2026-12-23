@@ -12,7 +12,7 @@ using UnityEngine; using UnityEngine.Rendering;
     public void Apply()
     {
         if (!sky || !bake || !sun) return; Vector3 dir = -sun.transform.forward; Shader.SetGlobalVector("_FogCol", V(fog, fogDensity)); Shader.SetGlobalVector("_FogSun", new Vector4(dir.x, dir.y, dir.z, scatter)); Shader.SetGlobalVector("_FogSunCol", V(sunGlow, 7)); Shader.SetGlobalVector("_FogH", heightFog);
-        Shader.SetGlobalVector("_HemiSky", V(hemiSky * (hemi / Mathf.PI), 1)); Shader.SetGlobalVector("_HemiGround", V(hemiGround * (hemi / Mathf.PI), 1)); Shader.SetGlobalFloat("_EnvLift", env);
+        Ambient();
         Shader.SetGlobalVector("_SkyTop", skyTop); Shader.SetGlobalVector("_SkyHorizon", skyHorizon); Shader.SetGlobalVector("_SkyBottom", skyBottom); Shader.SetGlobalVector("_SkySun", sunGlow); Shader.SetGlobalVector("_SkySunDir", dir); Shader.SetGlobalVector("_SkyCloud", cloud); Shader.SetGlobalVector("_SkyRidge", ridge); Shader.SetGlobalVector("_SkyP", new Vector4(clouds, haze, ridges, sunSize));
         Shader.SetGlobalVector("_SkyN", new Vector4(stars, aurora)); if (heatNoise) { Shader.SetGlobalTexture("_HeatNoise", heatNoise); Shader.SetGlobalTexture("_LavaMap", lavaMap); } if (ice) Shader.SetGlobalTexture("_Ice", ice);
         RenderSettings.skybox = sky; RenderSettings.sun = sun; RenderSettings.ambientMode = AmbientMode.Flat; RenderSettings.ambientLight = Color.black; RenderSettings.fog = false;
@@ -22,6 +22,8 @@ using UnityEngine; using UnityEngine.Rendering;
         for (int m = 0; m < 7; m++) { float p = m / 6f, rough = p * (1.7f - .7f * p); for (int f = 0; f < 6; f++) { b.SetFloat("_Face", f); b.SetFloat("_RoughMip", (1.7f - Mathf.Sqrt(2.89f - 2.8f * p)) / 1.4f); cmd.SetRenderTarget(blurred, m, (CubemapFace)f); cmd.DrawProcedural(Matrix4x4.identity, bake, 1, MeshTopology.Triangles, 3, 1, b); } }
         cmd.SetGlobalTexture("_LumenEnv", blurred); Graphics.ExecuteCommandBuffer(cmd); cmd.Dispose();
     }
+    /** The light that comes from everywhere. */
+    public void Ambient() { Shader.SetGlobalVector("_HemiSky", V(hemiSky * (hemi / Mathf.PI), 1)); Shader.SetGlobalVector("_HemiGround", V(hemiGround * (hemi / Mathf.PI), 1)); Shader.SetGlobalFloat("_EnvLift", env); }
     static Vector4 V(Color c, float w) => new(c.r, c.g, c.b, w);
     static RenderTexture Cube(int size) { var t = new RenderTexture(size, size, 0, RenderTextureFormat.ARGBHalf) { dimension = TextureDimension.Cube, useMipMap = true, autoGenerateMips = false, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.HideAndDontSave }; t.Create(); return t; }
 

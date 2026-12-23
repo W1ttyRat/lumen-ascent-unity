@@ -12,7 +12,7 @@ struct Surf { float3 albedo; float3 normal; float3 emission; float metal, rough,
 
 struct Inst { float4x4 m; float4 c; };
 StructuredBuffer<Inst> _Inst; int _InstBase;
-float4 _HemiSky, _HemiGround, _FogSun, _FogSunCol, _FogH, _FogCol; float _EnvLift;
+float4 _HemiSky, _HemiGround, _FogSun, _FogSunCol, _FogH, _FogCol; float _EnvLift, _AoMore;
 TEXTURECUBE(_LumenEnv); SAMPLER(sampler_LumenEnv);
 
 float3 Flip(float3 v) { return float3(-v.x, v.y, v.z); }
@@ -44,7 +44,7 @@ float3 Shade(Surf s, float3 ws, float4 cs, bool transparent)
 {
     float3 v = GetWorldSpaceNormalizeViewDir(ws), n = s.normal; float2 suv = GetNormalizedScreenSpaceUV(cs);
     BRDFData brdf; half alpha = 1; InitializeBRDFData(s.albedo, s.metal, half3(0, 0, 0), 1 - s.rough, alpha, brdf); brdf.specular *= s.spec;
-    float ssao = transparent ? 1 : GetScreenSpaceAmbientOcclusion(suv, transparent).indirectAmbientOcclusion, ao = s.ao * ssao;
+    float ssao = transparent ? 1 : pow(saturate(GetScreenSpaceAmbientOcclusion(suv, transparent).indirectAmbientOcclusion), 1 + _AoMore), ao = s.ao * ssao;
     InputData inputData = (InputData)0; inputData.positionWS = ws; inputData.normalWS = n; inputData.viewDirectionWS = v; inputData.normalizedScreenSpaceUV = suv;
     Light sun = GetMainLight(TransformWorldToShadowCoord(ws, transparent), ws, half4(1, 1, 1, 1), true, transparent);
     float shadow = sun.shadowAttenuation, day = lerp(1, s.ao, .35); float3 c = LightingPhysicallyBased(brdf, sun, n, v) * day;
