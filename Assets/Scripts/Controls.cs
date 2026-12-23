@@ -6,6 +6,13 @@ public class Controls
     public bool Down(string a) => held.Contains(a); public bool Pressed(string a) => taps.Contains(a) || held.Contains(a) && !before.Contains(a); public void Hold(string a) => held.Add(a); public void Tap(string a) => taps.Add(a);
     /** Forgets what was pressed, so a key that closed a menu does nothing in the game. */
     public void Swallow() { taps.Clear(); foreach (var a in held) before.Add(a); }
+    readonly HashSet<string> heldNow = new(), tapsNow = new(); Vector2 moveNow, lookNow; float wheelNow;
+    /** While a menu is open and friends play on, the hero hears no keys. */
+    public void Mute(bool on)
+    {
+        if (on) { heldNow.Clear(); heldNow.UnionWith(held); tapsNow.Clear(); tapsNow.UnionWith(taps); moveNow = move; lookNow = look; wheelNow = wheel; if (Game.state != "timing") { held.Clear(); taps.Clear(); } else { held.RemoveWhere(a => a != "jump"); taps.RemoveWhere(a => a != "jump"); } move = look = Vector2.zero; wheel = 0; }
+        else { held.UnionWith(heldNow); taps.UnionWith(tapsNow); move = moveNow; look = lookNow; wheel = wheelNow; }
+    }
     public void Read()
     {
         before.Clear(); before.UnionWith(held); held.Clear(); taps.Clear(); look = Vector2.zero; wheel = 0; if (fake) return; move = Vector2.zero; var k = Keyboard.current; var m = Mouse.current; var g = Gamepad.current; void On(string a, params ButtonControl[] b) { foreach (var x in b) if (x.isPressed) { held.Add(a); if (x.wasPressedThisFrame) taps.Add(a); } }

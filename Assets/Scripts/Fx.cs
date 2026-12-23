@@ -21,7 +21,7 @@ public static class Fx
     {
         lib = Resources.Load<PropLibrary>("Fx"); root = new GameObject("Effects").transform; time = 1; decals.Clear(); shells.Clear(); lights.Clear(); trails.Clear(); shots.Clear(); beacons.Clear(); shakes.Clear(); sphere = null; add = new Batch(3600, false); alp = new Batch(1200, true); for (int i = 0; i < 14; i++) decals.Add(new Decal());
         for (int i = 0; i < 4; i++) { var g = New("shell", Sphere(), Mat("Shell")); g.SetActive(false); shells.Add(new Shell { go = g, mat = g.GetComponent<MeshRenderer>().sharedMaterial }); } for (int i = 0; i < 2; i++) { var l = new GameObject("flash").AddComponent<Light>(); l.transform.SetParent(root); l.type = LightType.Point; l.intensity = 0; l.range = 14; lights.Add(new Lamp { l = l }); }
-        const int n = 1500; seeds = new GraphicsBuffer(GraphicsBuffer.Target.Structured, n, 32); var s = new Vector4[n * 2]; for (int i = 0; i < s.Length; i++) s[i] = new Vector4(Random.value, Random.value, Random.value, Random.value); seeds.SetData(s); ambient = Mat("Ambient"); ambient.SetBuffer("_Seeds", seeds); ambient.SetTexture("_Map", Tex("fx_atlas"));
+        int n = Game.I.stage.ambient == "snow" ? 5200 : 1500; seeds = new GraphicsBuffer(GraphicsBuffer.Target.Structured, n, 32); var s = new Vector4[n * 2]; for (int i = 0; i < s.Length; i++) s[i] = new Vector4(Random.value, Random.value, Random.value, Random.value); seeds.SetData(s); ambient = Mat("Ambient"); ambient.SetBuffer("_Seeds", seeds); ambient.SetTexture("_Map", Tex("fx_atlas")); ambient.SetInt("_Mode", Game.I.stage.ambient switch { "snow" => 1, "embers" => 2, _ => 0 });
         nums = new GraphicsBuffer(GraphicsBuffer.Target.Structured, numData.Length, 64); for (int i = 0; i < numData.Length; i++) { numData[i].a0.w = -100; numData[i].a1.w = .01f; } numMat = Mat("Number"); numMat.SetBuffer("_Nums", nums); numMat.SetTexture("_Map", Tex("fx_glyphs")); numDirty = true;
         var st = Game.I.stage; var c = st.hemiSky * (st.hemi * .9f) + st.sunGlow * (4.2f * .16f); float m = Mathf.Max(c.r, c.g, c.b); if (m > 1.25f) c *= 1.25f / m; Shader.SetGlobalVector("_FxLight", c);
     }
@@ -121,7 +121,7 @@ public static class Fx
 
     // ---------------------------------------------------------------- bursts
     static readonly Color White = Color.white, Fire = new(1, .3f, .05f), Hot = new(1, .6f, .22f), Gold = new(1, .5f, .09f), Stone = new(.3f, .28f, .25f), Blood = new(.32f, .012f, .01f), Ice = new(.35f, .75f, 1), Green = new(.25f, 1, .42f), Cyan = new(.05f, .75f, 1), Violet = new(.55f, .2f, 1);
-    static readonly Dictionary<string, Color> Def = new() { ["hit"] = new(1, .6f, .26f), ["crit"] = Gold, ["blood"] = Blood, ["stone"] = Stone, ["ice"] = Ice, ["fire"] = Fire, ["spark"] = Hot, ["dust"] = new(.36f, .33f, .28f), ["levelup"] = Gold, ["heal"] = Green, ["nova"] = Cyan, ["death"] = Violet, ["parry"] = new(1, .75f, .38f), ["slam"] = Fire, ["pickup"] = Gold, ["explosion"] = Fire, ["magic"] = Violet };
+    static readonly Dictionary<string, Color> Def = new() { ["hit"] = new(1, .6f, .26f), ["crit"] = Gold, ["blood"] = Blood, ["stone"] = Stone, ["ice"] = Ice, ["frostbreath"] = Ice, ["fire"] = Fire, ["spark"] = Hot, ["dust"] = new(.36f, .33f, .28f), ["levelup"] = Gold, ["heal"] = Green, ["nova"] = Cyan, ["death"] = Violet, ["parry"] = new(1, .75f, .38f), ["slam"] = Fire, ["pickup"] = Gold, ["explosion"] = Fire, ["magic"] = Violet };
     static Vector3 Gnd(Vector3 p) => p.Y(FL > NoFloor + 1 ? FL : p.y);
     public static void Burst(string kind, Vector3 p, Color? color = null, float scale = 1, Vector3 along = default, float count = 20)
     {
@@ -137,6 +137,9 @@ public static class Fx
             case "blood": for (int i = Cnt(20); i > 0; i--) { At(p); vel = RDir(.7f, .45f) * (R(1.5f, 6.5f) * Rt(S)); Col(C, R(.6f, 1.3f)); life = R(.45f, .95f); s0 = R(.035f, .1f) * S; s1 = s0 * .8f; drag = .8f; grav = 14; stretch = .03f; frame = Drop; floor = FL; warm = .8f; Put(alp); } Smoke(p, C.r * .9f, C.g, C.b, .42f, 4, .7f, .45f, .6f, along: 1.2f, grow: 2.2f); break;
             case "stone": Sparks(p, Hot, 2.6f, 9, 8, 1, .7f); Debris(p, C, 14, 5.5f); Smoke(p, C.r * 1.35f, C.g * 1.35f, C.b * 1.35f, .5f, 6, along: .6f); Shine(p, Hot, 1.6f, .6f, .1f, Flash0); break;
             case "ice": Shine(p, C, 1.8f, 1.4f, .2f, Flash0); Debris(p, Color.Lerp(C, White, .45f), 18, 6.5f, 1.25f, f: Shard, lit: .35f); Sparks(p, C, 2.6f, 16, 7, 1, 1.2f, 7, cool: 0); Smoke(p, .72f, .85f, .95f, .4f, 6, rise: .2f, gr: .5f); if (FL > p.y - 1.6f) Mark(6, Gnd(p), 1.3f * S, 1.8f, C, .8f); break;
+            case "frostbreath": // one puff of a stream; dir points from the mouth to the ground ahead
+                for (int m = Cnt(20), i = 0; i < m; i++) { At(p); vel = dir * (13 * S * R(.8f, 1.15f)) + new Vector3(R(-2.6f, 2.6f), R(-1, 1), R(-2.6f, 2.6f)); drag = .5f; floor = FL; life = R(.6f, .85f); s0 = R(.25f, .5f); s1 = R(1.7f, 2.9f); frame = Smoke0 + Random.Range(0, 3); spin = R(-2, 2); fin = .05f; if (i % 3 > 0) { col = new Color(.8f, .93f, 1, .5f); warm = .3f; Put(alp); } else { Col(C, .9f); Put(add); } }
+                for (int m = Cnt(14), i = 0; i < m; i++) { At(p); vel = dir * (17 * S * R(.8f, 1.2f)) + new Vector3(R(-3.4f, 3.4f), R(-1.4f, 1.4f), R(-3.4f, 3.4f)); life = R(.4f, .65f); s0 = R(.06f, .15f); s1 = .03f; stretch = .05f; frame = Streak; floor = FL; Col(i % 2 > 0 ? White : C, 2.6f); Put(add); } break;
             case "fire": Flames(p, C, 1.5f, 14); Sparks(p, C, 3, 12, 4.5f, 1, 1.7f, -1.5f, .8f, 1, .03f); Smoke(p, .07f, .06f, .055f, .42f, 4, len: 1.4f, rise: 1.6f); Shine(p, C, 1.4f, 1.6f, .35f); break;
             case "spark": Sparks(p, C, 3.4f, 16, 8); Shine(p, C, 2, .5f, .12f, Star); break;
             case "dust": DustRing(p, C.r * 1.2f, C.g * 1.2f, C.b * 1.2f, .6f, 12, 2.2f, .12f, .7f, .85f); break;
@@ -193,23 +196,24 @@ public static class Fx
     // ---------------------------------------------------------------- things that fly
     public class Shot
     {
-        static readonly Dictionary<string, Color> Colors = new() { ["arrow"] = new(.7f, .7f, .65f), ["fireball"] = Fire, ["lumenwave"] = Cyan, ["dawnarrow"] = Cyan, ["rock"] = Stone }; static readonly Dictionary<string, float> Steps = new() { ["arrow"] = .12f, ["fireball"] = .085f, ["lumenwave"] = .055f, ["dawnarrow"] = .07f, ["rock"] = .13f };
+        static readonly Dictionary<string, Color> Colors = new() { ["arrow"] = new(.7f, .7f, .65f), ["fireball"] = Fire, ["iceshard"] = Ice, ["lumenwave"] = Cyan, ["dawnarrow"] = Cyan, ["rock"] = Stone }; static readonly Dictionary<string, float> Steps = new() { ["arrow"] = .12f, ["fireball"] = .085f, ["iceshard"] = .09f, ["lumenwave"] = .055f, ["dawnarrow"] = .07f, ["rock"] = .13f };
         public readonly GameObject go; readonly Transform spinner; readonly string kind; readonly Color c; readonly float sc; Vector3 last; float acc, age; Lamp lamp; Material own;
         public Shot(string k, Vector3 p, Color? color = null, float scale = 1)
         {
-            kind = k; c = color ?? Colors[k]; sc = scale; go = new GameObject(k); go.transform.SetParent(root); go.transform.position = last = p; go.transform.localScale = Vector3.one * scale; spinner = new GameObject("spin").transform; spinner.SetParent(go.transform, false); var mesh = FxMesh(k); GameObject Piece(Material m) => New(k, mesh, m, spinner);
+            kind = k; c = color ?? Colors[k]; sc = scale; go = new GameObject(k); go.transform.SetParent(root); go.transform.position = last = p; go.transform.localScale = Vector3.one * scale; spinner = new GameObject("spin").transform; spinner.SetParent(go.transform, false); var mesh = k == "iceshard" ? Icicle() : FxMesh(k); GameObject Piece(Material m) => New(k, mesh, m, spinner);
             if (k is "arrow" or "rock") { var g = Piece(PropMat(k)); var r = g.GetComponent<MeshRenderer>(); r.shadowCastingMode = ShadowCastingMode.On; r.receiveShadows = true; }
             else if (k == "lumenwave") { own = Mat("Wave"); own.SetVector("_Col", Full(c, 2.1f)); Piece(own).transform.localRotation = Quaternion.Euler(0, 0, -.12f * Mathf.Rad2Deg); foreach (var (a, s, z) in new[] { (.5f, .72f, -.12f), (-.75f, .6f, -.2f) }) { var t = Piece(own).transform; t.SetLocalPositionAndRotation(new Vector3(0, 0, z), Quaternion.Euler(0, 0, a * Mathf.Rad2Deg)); t.localScale = Vector3.one * s; } }
             else if (k == "dawnarrow") { own = new Material(PropMat(k)); own.SetColor("_Color", Color.black); own.SetColor("_Emission", Color.Lerp(Full(c, 2.6f), new Color(2.4f, 2.4f, 2.4f), .3f).gamma); Piece(own); }
+            else if (k == "iceshard") { own = new Material(PropMat("rock")); own.SetColor("_Color", new Color(.75f, .93f, 1)); own.SetColor("_Emission", new Color(.45f, 1.3f, 2)); Piece(own); }
             else { own = Mat("Ball"); own.SetVector("_Col", c * 3); own.SetInt("_ZWrite", 1); Piece(own); }
-            shots.Add(this); if (k is not ("arrow" or "rock")) { lamp = lights.Find(l => l.owner == null && l.l.intensity < 2); if (lamp != null) lamp.owner = this; }
+            shots.Add(this); if (k is not ("arrow" or "rock" or "iceshard")) { lamp = lights.Find(l => l.owner == null && l.l.intensity < 2); if (lamp != null) lamp.owner = this; }
         }
         public void MoveTo(Vector3 p) { var d = p - go.transform.position; go.transform.position = p; if (d.sqrMagnitude > 1e-8f) go.transform.rotation = Quaternion.LookRotation(d); }
         public void Destroy() { shots.Remove(this); if (lamp != null) { lamp.owner = null; lamp.k = lamp.l.intensity = 0; } UnityEngine.Object.Destroy(go); if (own) UnityEngine.Object.Destroy(own); }
         public void Update(float dt)
         {
             age += dt; var here = go.transform.position; if (lamp != null) { lamp.l.color = Full(c).gamma; lamp.l.range = 12; lamp.l.transform.position = here; lamp.l.intensity = 8 * sc * (.9f + .1f * Mathf.Sin(time * 31)); }
-            if (kind == "rock") spinner.Rotate(dt * 286, dt * 132, 0, Space.Self); else if (kind is "arrow" or "dawnarrow") spinner.Rotate(0, 0, dt * 515, Space.Self);
+            if (kind == "rock") spinner.Rotate(dt * 286, dt * 132, 0, Space.Self); else if (kind is "arrow" or "dawnarrow" or "iceshard") spinner.Rotate(0, 0, dt * 515, Space.Self);
             float L = Vector3.Distance(here, last); if (L > 15) { last = here; return; } float step = Steps[kind]; acc += L; int n = Mathf.Min(30, (int)(acc / step)); acc -= n * step; if (acc > step) acc = 0; float sp = dt > 0 ? L / dt : 0; var d = L > 0 ? (here - last) / L : Vector3.zero; Vector3 J(float q) => new(R(-q, q), R(-q, q), R(-q, q));
             for (int i = 0; i < n; i++)
             {
@@ -219,6 +223,7 @@ public static class Fx
                     case "fireball":
                         pos += J(.09f) * sc; vel = d * (sp * .18f) + J(.35f); vel.y += .3f; drag = 2; grav = -1.2f; life = R(.22f, .5f); s0 = R(.42f, .62f) * sc; s1 = s0 * .45f; frame = Smoke0 + Random.Range(0, 3); spin = R(-3, 3); warm = 1; Col(c, R(1.3f, 2.4f)); Put(add);
                         if (i % 3 == 0) { frame = Streak; stretch = .05f; s0 = .05f * sc; s1 = .01f; life = R(.4f, .9f); vel += J(1.4f); Col(c, 3.5f); Put(add); } if (i % 4 == 0) { stretch = 0; frame = Smoke0 + Random.Range(0, 3); col = new Color(.07f, .06f, .055f, .32f); life = R(.6f, 1); s0 = .3f * sc; s1 = .85f * sc; fin = .25f; Put(alp); } break;
+                    case "iceshard": pos += J(.07f); vel = J(.35f); life = R(.35f, .8f); s0 = R(.08f, .2f) * sc; s1 = .01f; frame = i % 4 > 0 ? Ember : Star; grav = 1.5f; Col(c, R(1.4f, 3)); Put(add); if (i % 2 == 0) { col = new Color(.72f, .86f, 1, .34f); life = R(.35f, .7f); s0 = .3f * sc; s1 = .75f * sc; frame = Smoke0 + Random.Range(0, 3); warm = .8f; Put(alp); } break;
                     case "lumenwave": float s = R(-1, 1) * 1.15f * sc, back = Mathf.Abs(s) * .45f; pos += new Vector3(d.z * s - d.x * back, R(-.12f, .12f) * sc + s * .1f, -d.x * s - d.z * back); vel = d * (sp * .22f) + J(.35f); vel.y += .15f; drag = 2.4f; life = R(.25f, .6f); bool st = i % 6 == 0; frame = st ? Star : Streak; stretch = st ? 0 : .07f; s0 = (st ? .3f : R(.05f, .1f)) * sc; s1 = .02f; Col(c, R(1.8f, 3.4f)); Put(add); break;
                     case "dawnarrow": float a = age * 26 + i * .5f, q = .16f * sc; pos += new Vector3(Mathf.Cos(a) * q * d.z, Mathf.Sin(a) * q, -Mathf.Cos(a) * q * d.x); vel = J(.35f); life = R(.35f, .75f); s0 = R(.12f, .24f) * sc; s1 = .01f; frame = i % 5 > 0 ? Ember : Star; Col(c, R(1.8f, 3.4f)); Put(add); break;
                     case "rock": pos += J(.2f) * sc; col = new Color(.34f, .31f, .27f, .2f); life = R(.4f, .8f); s0 = .4f * sc; s1 = 1.1f * sc; frame = Smoke0 + Random.Range(0, 3); warm = 1; fin = .1f; Put(alp); break;
@@ -228,7 +233,14 @@ public static class Fx
             if (kind == "fireball") { At(here); floor = NoFloor; life = Mathf.Max(dt * 1.6f, .03f); s0 = s1 = 1.5f * sc; frame = Glow; Col(c, 1.1f); Put(add); } last = here;
         }
     }
-    static readonly List<Shot> shots = new();
+    static readonly List<Shot> shots = new(); static Mesh icicle;
+    /** A long crystal with three small ones around it, pointing along +Z. */
+    static Mesh Icicle()
+    {
+        if (icicle) return icicle; var v = new List<Vector3>(); var c = new List<Color>(); var ix = new List<int>();
+        void Add(float len, float r, Vector3 at, float yaw) { var q = Quaternion.Euler(0, yaw, 0); for (int i = 0; i < 6; i++) { Vector3 P(int k) => new(Mathf.Cos(k * U.Tau / 6) * r, Mathf.Sin(k * U.Tau / 6) * r, -len * .15f); foreach (var p in new[] { P(i), P(i + 1), new Vector3(0, 0, len * .6f), P(i + 1), P(i), new Vector3(0, 0, -len * .4f) }) { ix.Add(v.Count); v.Add(q * p + at); c.Add(Color.white); } } }
+        Add(.95f, .13f, Vector3.zero, 0); Add(.5f, .075f, new Vector3(.09f, .03f, -.18f), 12); Add(.42f, .065f, new Vector3(-.08f, .05f, -.2f), -15); Add(.36f, .055f, new Vector3(.01f, -.09f, -.22f), 5); icicle = new Mesh(); icicle.SetVertices(v); icicle.SetColors(c); icicle.SetTriangles(ix, 0); icicle.RecalculateNormals(); return icicle;
+    }
 
     // ---------------------------------------------------------------- numbers
     const string Glyphs = "0123456789+-!.,%ABCDEFGHIJKLMNOPQRSTUVWXYZ"; static readonly float[] Wide = { .543f, .391f, .489f, .488f, .506f, .470f, .505f, .437f, .525f, .505f, .544f, .311f, .310f, .275f, .275f, .671f, .584f, .583f, .553f, .638f, .557f, .522f, .619f, .695f, .359f, .467f, .626f, .532f, .775f, .642f, .628f, .543f, .628f, .612f, .505f, .531f, .638f, .587f, .849f, .620f, .565f, .535f };

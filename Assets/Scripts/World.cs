@@ -1,4 +1,4 @@
-// What stands in the world to be found: chests, potions, sacks, checkpoints, the merchant, and the Old Hermit's errand that opens the way up.
+// What stands in the world to be found: chests, potions, sacks, checkpoints, the merchant, and the stranger's errand that opens the way up.
 using System.Collections.Generic; using UnityEngine;
 public class World
 {
@@ -25,8 +25,8 @@ public class World
 
     void Open(Chest c)
     {
-        var r = Game.rpg; c.open = true; if (c.mimic) { c.t = 1; c.go.SetActive(false); c.solid.disabled = true; var m = Game.foes.Mimic(c.at.pos, c.at.yaw * Mathf.Deg2Rad, r.level); m.drops = c.at.tier > 0 ? 2 : 1; return; }
-        Game.sound.Play("chest", 1, c.at.pos); Fx.Burst("pickup", c.at.pos.Up(.8f), Gold); var it = r.Roll(r.level, c.at.tier > 0 ? "boss" : "chest"); if (it != null) r.Add(it); r.AddGold(20 + Random.Range(0, 21) + r.level * 6);
+        var r = Game.rpg; c.open = true; if (c.mimic) { c.t = 1; c.go.SetActive(false); c.solid.disabled = true; if (Net.Client) Net.Mimic(c.at.pos, c.at.yaw * Mathf.Deg2Rad, r.level); else Game.foes.Mimic(c.at.pos, c.at.yaw * Mathf.Deg2Rad, r.level).drops = c.at.tier > 0 ? 2 : 1; return; }
+        Game.sound.Play("chest", 1, c.at.pos); Fx.Burst("pickup", c.at.pos.Up(.8f), Gold); if (level.world == 3 && U.Chance(.2f)) r.Unlock("wild"); var it = r.Roll(r.level, c.at.tier > 0 ? "boss" : "chest"); if (it != null) r.Add(it); r.AddGold(20 + Random.Range(0, 21) + r.level * 6);
     }
     void Take(Pick l) { var r = Game.rpg; l.taken = true; l.go.SetActive(false); float k = Random.value; var it = k < .12f ? r.Roll(r.level, "chest", true) : null; if (it != null) r.Add(it); else if (k > .65f || !r.AddPotion()) r.AddGold(15 + Random.Range(0, 21) + r.level * 5); else Game.ui.Toast("A potion", "good"); Fx.Burst("pickup", l.pos.Up(.3f), Gold); Game.sound.Play("pickup", 1, l.pos); }
 
@@ -45,35 +45,54 @@ public class World
     }
 }
 
+/** The stranger's errand that opens the first wall: pick things up, carry a flame to three braziers, or kill the marked foes. */
 public class Quest
 {
-    const string Name = "Old Hermit", Ask = "The roots have closed the wall on the way up, and they only listen to flowers. Four moonpetals bloom in this hollow. Pick them as you go. I will wait by the wall.", End = "Ah, they still smell of moonlight. Up you go, and mind the king. He was a kinder man once.";
-    static readonly Color Light = U.Hex(0xb8ff9a); class Mark { public Vector3 pos; public Transform go; public GameObject beam; public bool done; }
-    readonly List<Mark> marks = new(); readonly Transform man; readonly LevelData level; readonly LevelData.Climb wall; readonly GameObject gate; readonly Material gateMat; readonly Solid block; readonly Vector3 gatePos; readonly float yaw; bool here = true, told, back; float wait = 2.6f, fade = 1, face; int n; public bool open;
+    class Mark { public Vector3 pos; public Transform go; public GameObject beam; public Light fire; public bool done; public int spawn = -1; }
+    readonly List<Mark> marks = new(); readonly Transform man, root; readonly LevelData level; readonly LevelData.Task task; readonly LevelData.Climb wall; readonly GameObject gate, sourceBeam; readonly Material gateMat; readonly Solid block; readonly Vector3 gatePos; readonly float yaw; bool here = true, told, back; float wait = 2.6f, fade = 1, face, hold, puff; int n; public bool open;
+    string Who => task.name.Replace("The ", ""); Color light => task.light; static readonly Color Flame = U.Hex(0xff6a1a);
 
-    public Quest(LevelData l, Transform root)
+    public Quest(LevelData l, Transform r)
     {
-        level = l; wall = Game.phys.climbs[0]; Game.phys.climbs[0].width = 0; yaw = U.Yaw(wall.normal); gatePos = (wall.center + wall.normal * .45f).Up(wall.height / 2); float w = wall.width + 1.4f, h = wall.height + 1.2f; gateMat = Fx.Mat("Gate"); gateMat.SetVector("_Col", Light); gateMat.SetVector("_Size", new Vector4(w, h)); gateMat.SetFloat("_K", 1); gate = Fx.New("sealed wall", Fx.Quad, gateMat, root); gate.transform.SetPositionAndRotation(gatePos, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0)); gate.transform.localScale = new Vector3(w, h, 1);
+        level = l; root = r; task = l.task; wall = Game.phys.climbs[task.climb]; Game.phys.climbs[task.climb].width = 0; yaw = U.Yaw(wall.normal); gatePos = (wall.center + wall.normal * .45f).Up(wall.height / 2); float w = wall.width + 1.4f, h = wall.height + 1.2f; gateMat = Fx.Mat("Gate"); gateMat.SetVector("_Col", light); gateMat.SetVector("_Size", new Vector4(w, h)); gateMat.SetFloat("_K", 1); gate = Fx.New("sealed wall", Fx.Quad, gateMat, root); gate.transform.SetPositionAndRotation(gatePos, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0)); gate.transform.localScale = new Vector3(w, h, 1);
         man = new GameObject("hermit").transform; man.SetParent(root); PropLibrary.Make("hermit_cloth", man); PropLibrary.Make("hermit_glow", man, false); face = Mathf.Atan2(l.start.pos.x - l.hermitNear.x, l.start.pos.z - l.hermitNear.z); man.position = l.hermitNear; block = Game.phys.Add(new Solid { center = l.hermit.Up(.9f), radius = .45f, half = new Vector3(.45f, .9f, .45f), noCamera = true, disabled = true });
-        var tube = Fx.Tube(new Vector2(.22f, .1f)); foreach (var p in l.petals) { var g = PropLibrary.Make("petal", root); var m = Fx.Mat("Beam"); m.SetVector("_Col", Light); m.SetFloat("_K", .5f); var b = Fx.New("beam", tube, m, root); b.transform.position = p; b.transform.localScale = new Vector3(1, 16, 1); marks.Add(new Mark { pos = p, go = g.transform, beam = b }); }
+        foreach (var p in l.petals) { var m = new Mark { pos = p, beam = Beam(p, light) }; m.go = PropLibrary.Make(task.kind == "relay" ? "quest_brazier" : "petal", root).transform; m.go.position = p; if (task.kind == "relay") m.go.localScale = Vector3.one * .8f; marks.Add(m); }
+        if (task.kind == "relay") { var s = PropLibrary.Make("quest_brazier", root).transform; s.position = task.source; s.localScale = Vector3.one * 1.3f; Lamp(task.source, 1.8f); sourceBeam = Beam(task.source, Flame); } if (task.kind == "hunt") foreach (int i in task.prey) marks.Add(new Mark { pos = l.spawns[i].pos, spawn = i, beam = Beam(l.spawns[i].pos, light) });
     }
+    static Mesh tube; GameObject Beam(Vector3 p, Color c) { if (!tube) tube = Fx.Tube(new Vector2(.22f, .1f)); var m = Fx.Mat("Beam"); m.SetVector("_Col", c); m.SetFloat("_K", .5f); var b = Fx.New("beam", tube, m, root); b.transform.position = p; b.transform.localScale = new Vector3(1, 16, 1); return b; }
+    Light Lamp(Vector3 p, float y) { var l = new GameObject("flame").AddComponent<Light>(); l.transform.SetParent(root); l.transform.position = p.Up(y); l.type = LightType.Point; l.color = new Color(1, .55f, .2f); l.intensity = 9; l.range = 11; return l; }
     static bool Near(Vector3 a, float r) => Vector3.Distance(a, Game.player.pos) < r;
-    void Tell() { told = true; Game.ui.Speak(Name, Ask); }
-    void Leave() { here = false; Fx.Burst("magic", level.hermitNear.Up(1), Light, 1, default, 30); man.position = level.hermit; face = yaw; block.disabled = false; }
-    /** Opens the way without the errand, for the play-through check. */
-    public void Unseal() { open = true; Game.phys.climbs[0] = wall; }
-    void HandOver()
+    void Tell() { told = true; Game.ui.Speak(task.name, task.ask); }
+    void Leave() { here = false; Fx.Burst("magic", level.hermitNear.Up(1), light, 1, default, 30); man.position = level.hermit; face = yaw; block.disabled = false; }
+    void Unseal() { open = true; Game.phys.climbs[task.climb] = wall; }
+    /** One part of the errand is done. Friends hear of it, the hunt they see for themselves. */
+    public void Count(int i, bool tell = true)
     {
-        Unseal(); var r = Game.rpg; Game.ui.Speak(Name, End); Game.sound.Play("stone_crumble", 1, gatePos); Game.sound.Play("checkpoint"); Fx.Burst("explosion", gatePos, Light, 1.6f); Fx.Shake(.12f, .5f); Game.ui.Banner("The way is open", "Climb on"); r.AddGold(60 + 14 * r.level); r.AddPotion(); r.Add(r.Roll(r.level, "chest", true));
+        if (i < 0 || i >= marks.Count || marks[i].done) return; var m = marks[i]; m.done = true; n++; m.beam.SetActive(false); if (tell && m.spawn < 0) Net.Quest(i); if (task.kind == "collect") m.go.gameObject.SetActive(false); else if (task.kind == "relay") m.fire = Lamp(m.pos, 1.4f); Fx.Burst("pickup", m.pos.Up(1), light); Game.sound.Play("loot_rare", 1, m.pos);
+        if (n >= marks.Count) { back = true; Game.ui.Banner("Task done", "Return to the " + Who); } else Game.ui.Toast($"{n} of {marks.Count} {task.things}", "good");
+    }
+    public void Slain(int spawn) { if (spawn >= 0) Count(marks.FindIndex(m => m.spawn == spawn)); }
+    public int Mask { get { int k = 0; for (int i = 0; i < marks.Count; i++) if (marks[i].done) k |= 1 << i; return k; } }
+    /** The way opens; everyone in the party gets the reward. */
+    public void Open(bool tell = true)
+    {
+        if (open) return; Unseal(); if (tell) Net.Quest(255); var r = Game.rpg; Game.ui.Speak(task.name, task.end); Game.sound.Play("stone_crumble", 1, gatePos); Game.sound.Play("checkpoint"); Fx.Burst("explosion", gatePos, light, 1.6f); Fx.Shake(.12f, .5f); Game.ui.Banner("The way is open", "Climb on"); r.AddGold(60 + 14 * r.level); r.AddPotion(); r.Add(r.Roll(r.level, "chest", true));
     }
     public (string text, System.Action run) Update(float dt)
     {
         if (!told && (wait -= dt) <= 0) Tell(); if (here && (!Near(level.hermitNear, 16) || Near(level.hermit, 12))) Leave(); var stands = here ? level.hermitNear : level.hermit; if (Near(stands, 9)) face = U.DampAngle(face, U.Yaw(Game.player.pos - stands), 4, dt); man.rotation = Quaternion.Euler(0, face * Mathf.Rad2Deg, 0); man.localScale = new Vector3(1, 1 + .008f * Mathf.Sin(Game.time * 1.6f), 1);
+        bool flick = (puff -= dt) <= 0; if (flick) puff = .13f; void Burn(Vector3 p, float s) { if (flick && Near(p, 45)) Fx.Burst("fire", p, null, s, default, 8); } if (task.kind == "relay") { Burn(task.source.Up(1.2f), .75f); foreach (var m in marks) if (m.done) Burn(m.pos.Up(.8f), .5f); }
         if (open) { if (fade > 0) { fade -= dt / 1.6f; gateMat.SetFloat("_K", Mathf.Max(0, fade)); if (fade <= 0) gate.SetActive(false); } return default; }
-        foreach (var m in marks) { if (m.done) continue; m.go.SetPositionAndRotation(m.pos.Up(1 + .12f * Mathf.Sin(Game.time * 2 + m.pos.x)), Quaternion.Euler(0, Game.time * 74, 0)); if (!Near(m.pos.Up(.4f), 1.8f)) continue; m.done = true; m.go.gameObject.SetActive(false); m.beam.SetActive(false); n++; Fx.Burst("pickup", m.pos.Up(1), Light); Game.sound.Play("loot_rare", 1, m.pos); if (n >= marks.Count) { back = true; Game.ui.Banner("Task done", "Return to the Old Hermit"); } else Game.ui.Toast($"{n} of {marks.Count} moonpetals", "good"); }
-        if (here && Near(level.hermitNear, 2.9f)) return ("Talk to the Old Hermit", Tell); if (!Near(level.hermit, 2.9f)) return default; return back ? ("Hand it over", HandOver) : ("Talk to the Old Hermit", Tell);
+        if (task.kind == "collect") { for (int i = 0; i < marks.Count; i++) { var m = marks[i]; if (m.done) continue; m.go.SetPositionAndRotation(m.pos.Up(1 + .12f * Mathf.Sin(Game.time * 2 + m.pos.x)), Quaternion.Euler(0, Game.time * 74, 0)); if (Near(m.pos.Up(.4f), 1.8f)) Count(i); } }
+        else if (task.kind == "hunt") { foreach (var m in marks) { if (m.done) continue; var e = Game.foes.Champion(m.spawn); m.beam.SetActive(e != null); if (e != null) m.beam.transform.position = m.pos = e.pos; } }
+        else if (!back)
+        {
+            if (hold > 0) { hold -= dt; var p = Game.player.pos.Up(2.05f); Burn(p, .4f); if (hold <= 0 || !Game.player.alive) { hold = 0; Game.ui.Toast("The flame died", "warn"); Game.sound.Play("hit_ice", 1, p); } } for (int i = 0; i < marks.Count && hold > 0; i++) if (!marks[i].done && Near(marks[i].pos, 2.4f)) { hold = 0; Count(i); }
+            sourceBeam.SetActive(hold <= 0); if (hold <= 0 && !back && Near(task.source, 3)) return ("Take the flame", () => { told = true; hold = task.time; Game.sound.Play("fire_cast", 1, task.source); });
+        }
+        if (here && Near(level.hermitNear, 2.9f)) return ("Talk to the " + Who, Tell); if (!Near(level.hermit, 2.9f)) return default; return back ? ("Hand it over", () => Open()) : ("Talk to the " + Who, Tell);
     }
     /** The line under the compass while the way is sealed, or null. */
-    public string Text => open || !told && n == 0 ? null : back ? "Return to the Old Hermit" : $"Find the moonpetals, {n} of {marks.Count}";
-    public Vector3? Target { get { if (Text == null) return null; if (back) return level.hermit; Mark b = null; foreach (var m in marks) if (!m.done && (b == null || (m.pos - Game.player.pos).sqrMagnitude < (b.pos - Game.player.pos).sqrMagnitude)) b = m; return b?.pos; } }
+    public string Text => open || !told && n == 0 ? null : back ? "Return to the " + Who : task.kind switch { "relay" => hold > 0 ? $"Light a brazier: {Mathf.CeilToInt(hold)} s left" : $"Carry the flame to the braziers: {n} of {marks.Count}", "hunt" => $"Kill the {task.things}: {n} of {marks.Count}", _ => $"Find the {task.things}, {n} of {marks.Count}" };
+    public Vector3? Target { get { if (Text == null) return null; if (back) return level.hermit; if (task.kind == "relay" && hold <= 0) return task.source; Mark b = null; foreach (var m in marks) if (!m.done && (b == null || (m.pos - Game.player.pos).sqrMagnitude < (b.pos - Game.player.pos).sqrMagnitude)) b = m; return b?.pos; } }
 }

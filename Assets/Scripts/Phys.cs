@@ -18,7 +18,13 @@ public class Phys
     readonly LevelData level; readonly Dictionary<int, List<Solid>> grid = new(); readonly List<Solid> dynamics = new(), near = new(); int stamp = 1; public LevelData.Climb[] climbs;
     static int Key(int i, int j) => i * 73856 + j; static int Fl(float v) => Mathf.FloorToInt(v / Cell);
 
-    public Phys(LevelData l) { level = l; climbs = (LevelData.Climb[])l.climbs.Clone(); foreach (var s in l.solids) Add(new Solid { box = s.box, center = s.center, half = s.half, radius = s.radius, yaw = s.yaw, surface = s.surface }); }
+    public Phys(LevelData l) { level = l; climbs = (LevelData.Climb[])l.climbs.Clone(); for (int i = 0; i < l.solids.Length; i++) { var s = l.solids[i]; int k = System.Array.FindIndex(l.movers, m => m.solid == i); var c = Add(new Solid { dynamic = k >= 0, box = s.box, center = s.center, half = s.half, radius = s.radius, yaw = s.yaw, surface = s.surface }); if (k >= 0) movers.Add((l.movers[k], c)); } var g = GameObject.Find("Movers"); if (g) raft = g.transform; }
+    readonly List<(LevelData.Mover m, Solid s)> movers = new(); readonly Transform raft;
+    /** Moves the floating platforms along their tracks and carries whoever stands on them. */
+    public void Drive(float time, IEnumerable<Body> riders)
+    {
+        foreach (var (m, s) in movers) { float f = Mathf.Repeat(time / m.period, 1) * m.track.Length; int i = (int)f % m.track.Length; var p = Vector3.Lerp(m.track[i], m.track[(i + 1) % m.track.Length], f - (int)f); var d = p - s.center; s.center = p; if (raft) raft.position = p; if (d.sqrMagnitude > 1) continue; foreach (var b in riders) if (b.ground == s && b.onGround) b.pos += d; }
+    }
     public Solid Add(Solid c)
     {
         c.cos = Mathf.Cos(c.yaw); c.sin = Mathf.Sin(c.yaw); if (c.dynamic) { dynamics.Add(c); return c; } float r = c.box ? new Vector2(c.half.x, c.half.z).magnitude : c.radius;
