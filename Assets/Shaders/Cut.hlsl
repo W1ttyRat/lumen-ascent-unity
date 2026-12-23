@@ -9,7 +9,7 @@ void Bend(inout float3 p, inout float3 n, float3 o, Attributes v, float4x4 m)
     float k = 1 - v.uv.y, ph = -p.x * .6 + p.z * .6; p += n * (sin(T * 2.1 + ph - k * 4) * .16 + sin(T * 3.7 + ph * 2 - k * 7 + v.uv.x * 3) * .06 + .12) * k;
     #elif defined(_DRAPE)
     float w = -p.y, ph = T * 1.6 - o.x * .7 + o.z * .5; float x = p.x; p.z += w * w * .5 * (.35 + .5 * sin(ph)) + w * .16 * sin(ph * 1.7 - w * 7 - x * 3); p.x -= w * .03 * sin(ph * 1.2 - w * 5); n = normalize(float3(.12 * cos(-x * 17 + T - o.x), .25 * sin(T * 2.7 + p.y * 7), 1));
-    #else
+    #elif defined(_INSTANCED) // only the pines: measured from the foot of the tree, while merged meshes such as the webs are measured from the middle of the world
     float ph = -o.x * .4 + o.z * .3, k = p.y * .012 * length(p.xz) + p.y * p.y * .0006; p.x -= sin(T * 1.1 + ph) * k; p.z += cos(T * .9 + ph) * k * .6;
     #endif
 }
