@@ -27,6 +27,7 @@ Material:
     m_Floats:
     - _Glow: 0
     - _Metal: 0
+    - _Rainbow: 0
     - _Rough: 1
     m_Colors:
     - _Color: {r: 0.7215686, g: 0.67450976, b: 0.6274509, a: 1}

@@ -185,10 +185,11 @@ async function exportProps(G, level, world, arena) {
 /** What flies about in a fight, with the particle and digit sheets. */
 /** what the rarer skins wear: the wing of one side in two halves, and what sits still on the head and the back */
 async function exportRegalia() {
-  const b = new Bundle('regalia'); for (const id of ['wild', 'rime', 'dragon', 'blood']) {
+  const b = new Bundle('regalia'); for (const id of ['wild', 'rime', 'dragon', 'blood', 'widow', 'foxfire', 'seraph', 'prism']) {
     const B = { chest: new THREE.Group(), head: new THREE.Group() }; createRegalia(B).set(id); const [back] = B.chest.children, [head] = B.head.children, own = (o) => o.children.filter((c) => c.isMesh);
     for (const m of own(head)) await b.node(m, id + (m.material.isMeshBasicMaterial ? '_halo' : '_head')); for (const m of own(back)) await b.node(m, id + '_back');
-    const wing = back.children.find((c) => !c.isMesh)?.children[0]; if (wing) { await b.node(own(wing)[0], id + '_wing'); await b.node(own(wing.children.find((c) => !c.isMesh))[0], id + '_tip'); }
+    const parts = back.children.filter((c) => !c.isMesh); if (id === 'widow') await b.node(own(parts[0])[0], id + '_leg'); if (id === 'foxfire') await b.node(own(parts[0])[0], id + '_tail'); if (id === 'prism') { for (const k of [0, 1]) for (const m of own(parts[6 + k])) await b.node(m, id + '_sun' + k); await b.node(own(parts[8])[0], id + '_stone'); }
+    const wing = parts[0]?.children[0]; if (wing && !wing.isMesh) { await b.node(own(wing)[0], id + '_wing'); await b.node(own(wing.children.find((c) => !c.isMesh))[0], id + '_tip'); }
   } await b.save();
 }
 async function exportFx(G) {
@@ -205,7 +206,7 @@ function wav(chs, from = 0, to = chs[0].length) {
 }
 const SOUNDS2 = { hit_ice: 4, hit_spirit: 4, growl_wolf: 3, growl_wraith: 3, growl_imp: 3, growl_hound: 3, growl_knight: 3, enemy_death_small: 3, wraith_death: 2, howl: 2, lava_burn: 1, amb_ice: 3, amb_lava: 3, step_snow: 4 };
 async function song(name) {
-  const bars = 4, bpm = { forest: 84, frost: 70, ember: 92 }[name], pass = (20 * bars * 60) / bpm, two = (b) => [b.getChannelData(0), b.getChannelData(1)];
+  const bars = 4, bpm = { forest: 84, frost: 70, ember: 92, desert: 88, abyss: 44, silk: 72, astral: 62 }[name], pass = (20 * bars * 60) / bpm, two = (b) => [b.getChannelData(0), b.getChannelData(1)];
   await Promise.all([0, 1].map(async (hot) => {
     const len = pass * 3 + 1, ctx = new OfflineAudioContext(2, Math.ceil(len * 44100), 44100), A = createAudio({ events: null, state: 'mix', settings: { master: 1, music: 1, sfx: 1 } }, { context: ctx }); A.music(name); A.intensity = hot; A.update(0);
     for (let t = 0.4; t < len - 0.1; t += 0.4) ctx.suspend(t).then(() => { A.intensity = hot; A.update(0); ctx.resume(); });
@@ -213,6 +214,8 @@ async function song(name) {
   }));
 }
 async function exportAudio2() { for (const n in SOUNDS2) for (let i = 0; i < SOUNDS2[n]; i++) { const s = renderSound(n, i); if (s) await send(`audio/${n}_${i}.wav`, wav([s])); } for (const k of ['frost', 'ember']) await send(`audio/bed_${k}_0.wav`, wav([renderLoop('bed_' + k)])); await Promise.all(['frost', 'ember'].map(song)); }
+const SOUNDS3 = { horror_call: 2, worm_call: 2, worm_hole: 1, amb_whisper: 4, amb_groan: 3 };
+async function exportAudio3() { for (const n in SOUNDS3) for (let i = 0; i < SOUNDS3[n]; i++) await send(`audio/${n}_${i}.wav`, wav([renderSound(n, i)])); await send('audio/bed_abyss_0.wav', wav([renderLoop('bed_abyss')])); for (const k of ['desert', 'abyss', 'silk', 'astral']) await song(k); }
 async function exportAudio() {
   for (const n in SOUNDS) for (let i = 0; i < SOUNDS[n]; i++) await send(`audio/${n}_${i}.wav`, wav([renderSound(n, i)])); await send('audio/bed_forest_0.wav', wav([renderLoop('bed_forest')]));
   const two = (b) => [b.getChannelData(0), b.getChannelData(1)], pass = (20 * 4 * 60) / 84;
@@ -235,6 +238,6 @@ async function exportAudio() {
   if (want('props')) { G.scene.remove(level.group); const world = createWorld(G), arena = createArena(G); G.rpg = { restock: nop }; world.load(level); arena.load(level); await (WORLD > 1 ? exportOwnProps : exportProps)(G, level, world, arena); }
   if (want('hero')) await exportHero(G);
   for (const t of ['goblin', 'archer', 'brute', 'mossking']) if (want(t)) await exportFoe(G, t, forest[t]); for (const [set, names] of [[frost, ['wolf', 'wraith', 'frostguard', 'jotunn']], [ember, ['imp', 'hellhound', 'alphahound', 'emberknight', 'warlord']]]) for (const t of names) if (want(t) && only && set[t]) await exportFoe(G, t, set[t]); for (const set of [desert, astral, brood, fox, gorgon, arcane, dragon]) for (const t in set) if (only && want(t) && t !== 'mimic') await exportFoe(G, t, set[t]); if (want('mimic')) await exportFoe(G, 'mimic', brood.mimic);
-  if (want('regalia')) await exportRegalia(); if (want('fx')) await exportFx(G); if (want('audio')) await exportAudio(); if (only && want('audio2')) await exportAudio2();
+  if (want('regalia')) await exportRegalia(); if (want('fx')) await exportFx(G); if (want('audio')) await exportAudio(); if (only && want('audio2')) await exportAudio2(); if (only && want('audio3')) await exportAudio3();
   window.READY = true;
 })().catch((e) => { console.error('EXPORT FAILED ' + e.stack); window.READY = 'failed'; });

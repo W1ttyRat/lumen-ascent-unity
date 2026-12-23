@@ -37,6 +37,7 @@ Material:
     - _GlowK: 1
     - _Kind: 2
     - _Metal: 0
+    - _Rainbow: 0
     - _Rough: 0.8
     - _Src: 1
     m_Colors:

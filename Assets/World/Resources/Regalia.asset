@@ -43,4 +43,49 @@ MonoBehaviour:
   - name: blood_tip
     mesh: {fileID: 4300000, guid: 2944b64e9545a634883ec03f77283bde, type: 2}
     material: {fileID: 2100000, guid: 3cb696b7c602e42429cef0ef69966767, type: 2}
+  - name: widow_head
+    mesh: {fileID: 4300000, guid: f373ace707b8bcb408f5d3dcb573bd1d, type: 2}
+    material: {fileID: 2100000, guid: ec49e9a988440a144a8613879602539e, type: 2}
+  - name: widow_leg
+    mesh: {fileID: 4300000, guid: f2a2391fcb24d5a48962c72a15528b69, type: 2}
+    material: {fileID: 2100000, guid: ec49e9a988440a144a8613879602539e, type: 2}
+  - name: foxfire_head
+    mesh: {fileID: 4300000, guid: e6d8325ed5ccbe74fa304bca83a1617c, type: 2}
+    material: {fileID: 2100000, guid: 6b6d7e409d7f9fa4689eb1e5aceb3f56, type: 2}
+  - name: foxfire_tail
+    mesh: {fileID: 4300000, guid: 08d3086493c166542aaef51a1a367d51, type: 2}
+    material: {fileID: 2100000, guid: 6b6d7e409d7f9fa4689eb1e5aceb3f56, type: 2}
+  - name: seraph_halo
+    mesh: {fileID: 4300000, guid: ecc8f00854873064d970f291abb365d8, type: 2}
+    material: {fileID: 2100000, guid: 668dba51458f57544b775f59f8fabf01, type: 2}
+  - name: seraph_wing
+    mesh: {fileID: 4300000, guid: fbcd47fa3acdecb4fb53d3583a39365e, type: 2}
+    material: {fileID: 2100000, guid: fb027dc32d90c7a499fb7157047f1e9e, type: 2}
+  - name: seraph_tip
+    mesh: {fileID: 4300000, guid: d477f10a47b877b4cb4fee5999a8bd33, type: 2}
+    material: {fileID: 2100000, guid: fb027dc32d90c7a499fb7157047f1e9e, type: 2}
+  - name: prism_head
+    mesh: {fileID: 4300000, guid: 4a076eae69cac4a49ad38e8b95dc2da5, type: 2}
+    material: {fileID: 2100000, guid: 4266116c7a130274fa6564e9f880bb29, type: 2}
+  - name: prism_sun0
+    mesh: {fileID: 4300000, guid: db19927e17d69ac43928d97fc5ebac60, type: 2}
+    material: {fileID: 2100000, guid: 4266116c7a130274fa6564e9f880bb29, type: 2}
+  - name: prism_sun0
+    mesh: {fileID: 4300000, guid: b3cfea9d6db3d21409c0223ecbfdd55b, type: 2}
+    material: {fileID: 2100000, guid: 4266116c7a130274fa6564e9f880bb29, type: 2}
+  - name: prism_sun1
+    mesh: {fileID: 4300000, guid: 7dde9ec797716fd42b405e314db0b4d2, type: 2}
+    material: {fileID: 2100000, guid: 4266116c7a130274fa6564e9f880bb29, type: 2}
+  - name: prism_sun1
+    mesh: {fileID: 4300000, guid: 9a3d3d0e7a8d3f24c9247ceee49ce9bb, type: 2}
+    material: {fileID: 2100000, guid: 4266116c7a130274fa6564e9f880bb29, type: 2}
+  - name: prism_stone
+    mesh: {fileID: 4300000, guid: f2543fcff7e972c4996b11dfd71d7743, type: 2}
+    material: {fileID: 2100000, guid: 4266116c7a130274fa6564e9f880bb29, type: 2}
+  - name: prism_wing
+    mesh: {fileID: 4300000, guid: ac87dd21b077cf54282cc64d8cbf0ccb, type: 2}
+    material: {fileID: 2100000, guid: 4266116c7a130274fa6564e9f880bb29, type: 2}
+  - name: prism_tip
+    mesh: {fileID: 4300000, guid: 0ab6c7cda9988fa47875cc8c738ffea5, type: 2}
+    material: {fileID: 2100000, guid: 4266116c7a130274fa6564e9f880bb29, type: 2}
   textures: []
