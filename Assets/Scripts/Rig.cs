@@ -2,10 +2,10 @@
 using UnityEngine;
 public class Rig
 {
-    public readonly RigData data; public readonly GameObject go; public readonly Transform root; public readonly Transform[] bones; public readonly Transform muzzle; readonly int n; readonly byte[] region; // 0 hips, 1 upper body, 2 legs
+    public readonly RigData data; public readonly GameObject go; public readonly Transform root; public readonly Transform[] bones; public readonly Transform muzzle; readonly int n; readonly byte[] region; readonly bool[] flies; // region: 0 hips, 1 upper body, 2 legs; flies: wings and paws, which keep their beat in the air whatever the rest does
     public Rig(string asset, string name)
     {
-        data = Resources.Load<RigData>(asset); go = new GameObject(name); root = go.transform; n = data.bones.Length; bones = new Transform[n]; region = new byte[n]; bool frost = System.Array.IndexOf(data.bones, "hips") >= 0 && System.Array.IndexOf(data.bones, "root") == 0; // the rigs of world 2 call shoulders "sh"
+        data = Resources.Load<RigData>(asset); go = new GameObject(name); root = go.transform; n = data.bones.Length; bones = new Transform[n]; region = new byte[n]; flies = System.Array.ConvertAll(data.bones, b => b.Length > 2 && b[^1] is 'L' or 'R' && (b.StartsWith("wa") || b.StartsWith("wb") || b.StartsWith("wc") || b.StartsWith("wf") || b.Length == 3 && b[0] is 'f' or 'h' && b[1] is 'a' or 'b' or 'c')); bool frost = System.Array.IndexOf(data.bones, "hips") >= 0 && System.Array.IndexOf(data.bones, "root") == 0; // the rigs of world 2 call shoulders "sh"
         for (int i = 0; i < n; i++) bones[i] = new GameObject(data.bones[i]).transform;
         for (int i = 0; i < n; i++)
         {
@@ -31,11 +31,11 @@ public class Rig
         }
     }
     /** Moves pose a toward b, each part of the body by its own share. */
-    public void Mix(float[] a, float[] b, float hips, float upper, float legs)
+    public void Mix(float[] a, float[] b, float hips, float upper, float legs, float wings = 1)
     {
         for (int j = 0; j < n; j++)
         {
-            float w = region[j] == 0 ? hips : region[j] == 1 ? upper : legs; if (w <= 0) continue; int i = j * 8; float s = a[i + 3] * b[i + 3] + a[i + 4] * b[i + 4] + a[i + 5] * b[i + 5] + a[i + 6] * b[i + 6] < 0 ? -1 : 1, l = 0;
+            float w = region[j] == 0 ? hips : region[j] == 1 ? upper : legs; if (flies[j]) w *= wings; if (w <= 0) continue; int i = j * 8; float s = a[i + 3] * b[i + 3] + a[i + 4] * b[i + 4] + a[i + 5] * b[i + 5] + a[i + 6] * b[i + 6] < 0 ? -1 : 1, l = 0;
             for (int k = 0; k < 8; k++) a[i + k] += ((k > 2 && k < 7 ? s * b[i + k] : b[i + k]) - a[i + k]) * w; for (int k = 3; k < 7; k++) l += a[i + k] * a[i + k]; l = 1 / Mathf.Sqrt(Mathf.Max(l, 1e-9f)); for (int k = 3; k < 7; k++) a[i + k] *= l;
         }
     }

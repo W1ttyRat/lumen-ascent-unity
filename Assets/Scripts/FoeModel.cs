@@ -5,7 +5,7 @@ public class FoeModel
     public readonly Motion motion; public readonly Rig rig; public readonly float height, radius; readonly SkinnedMeshRenderer[] skins; readonly Material[] mats; readonly RigData.Clip idle; readonly RigData.Clip[] loco; readonly float[] P, Q, prev; RigData.Clip act; string name; float t, dur = 1, prevW, since, speed, target, phase, time, flash, glow = 1, upper; bool hold;
     public FoeModel(string type)
     {
-        rig = new Rig("foe-" + type, type); height = rig.data.height; radius = rig.data.radius; P = rig.Pose(); Q = rig.Pose(); prev = rig.Pose(); skins = Array.ConvertAll(rig.data.parts, p => rig.Skin(p)); mats = Array.ConvertAll(skins, s => s.material); if (type == "kitsune") mats = Fur(skins[0], mats); idle = rig.data.Find("idle"); loco = Array.FindAll(rig.data.clips, c => c.name == "loco"); time = UnityEngine.Random.value * 20; motion = new Motion(rig, false) { weight = Mathf.Clamp(2.4f / height, .55f, 1) };
+        rig = new Rig("foe-" + type, type); height = rig.data.height; radius = rig.data.radius; P = rig.Pose(); Q = rig.Pose(); prev = rig.Pose(); skins = Array.ConvertAll(rig.data.parts, p => rig.Skin(p)); mats = Array.ConvertAll(skins, s => s.material); if (type == "kitsune") mats = Fur(skins[0], mats); idle = rig.data.Find("idle"); soar = rig.data.Find("air"); dive = rig.data.Find("dive"); loco = Array.FindAll(rig.data.clips, c => c.name == "loco"); time = UnityEngine.Random.value * 20; motion = new Motion(rig, false) { weight = Mathf.Clamp(2.4f / height, .55f, 1) };
     }
     /** Real fur instead of a pattern on the skin: the body is drawn once more for every layer of hair. Unity lays each further material over the same mesh. */
     static Material[] Fur(SkinnedMeshRenderer s, Material[] rest)
@@ -21,6 +21,13 @@ public class FoeModel
     public void Flash() => flash = 1;
     public void Dissolve(float k) { foreach (var m in mats) m.SetFloat("_Dissolve", k); foreach (var s in skins) { s.enabled = k < .995f; s.shadowCastingMode = k < .5f ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off; } }
     public void Show(bool on) { if (rig.go.activeSelf != on) rig.go.SetActive(on); }
+    // the winged ones: how much they fly, how much of that is a dive, and where the beat of the wings is
+    RigData.Clip soar, dive; float air, plunge, beat, sink; Vector3? was; public bool Winged => soar != null;
+    void Fly(float dt)
+    {
+        var p = root.position; float vy = was is { } w && dt > 0 ? Mathf.Clamp((p.y - w.y) / dt, -30, 30) : 0; was = p; sink = U.Damp(sink, vy, 8, dt); air = U.Damp(air, p.y > Game.phys.Ground(p.x, p.z, p.y + 1) + height * .35f ? 1 : 0, 7, dt); plunge = Mathf.Clamp01((-sink - 6) / 12); beat += dt * (1 + Mathf.Clamp(sink, -2, 6) * .056f) / soar.seconds;
+        if (air < .01f) return; rig.Sample(soar, beat, Q, true, 1 - plunge); rig.Sample(dive, time / dive.seconds, Q, true, plunge, true); rig.Mix(P, Q, air);
+    }
     public void Update(float dt)
     {
         time += dt; speed = U.Damp(speed, target, 10, dt); rig.Sample(idle, time / idle.seconds, P, true); float mv = U.Smooth(.05f, .6f, speed);
@@ -28,11 +35,11 @@ public class FoeModel
         {
             int s = 0; while (s < loco.Length - 2 && speed > loco[s + 1].speed) s++; var a = loco[s]; var b = loco[s + 1]; float k = Mathf.Clamp01((speed - a.speed) / (b.speed - a.speed)); phase = (phase + dt * speed / Mathf.Lerp(a.stride, b.stride, k)) % 1; rig.Sample(a, phase, Q, true, 1 - k); rig.Sample(b, phase, Q, true, k, true); rig.Mix(P, Q, mv);
         }
-        float g = 1; upper = 0;
+        if (Winged) Fly(dt); float g = 1; upper = 0;
         if (act != null)
         {
             t += dt / dur; since += dt; float inT = Mathf.Min(.14f, dur * .2f), k = Mathf.Clamp01(t); upper = hold ? 1 : 1 - U.Smooth(.86f, 1, k); float legs = act.full > 0 || hold ? upper : upper * (1 - U.Smooth(.3f, 1.2f, speed)), fade = U.Smooth(0, inT, since); rig.Sample(act, k, Q, false);
-            rig.Mix(P, Q, legs, upper, legs); if (fade < 1) rig.Mix(P, prev, (1 - fade)); if (act.glow is { Length: > 1 }) { float f = k * (act.glow.Length - 1); int i = Mathf.Min((int)f, act.glow.Length - 2); g = Mathf.Lerp(act.glow[i], act.glow[i + 1], f - i); } if (t >= 1 && !hold) act = null;
+            rig.Mix(P, Q, legs, upper, legs, 1 - air); if (fade < 1) rig.Mix(P, prev, (1 - fade)); if (act.glow is { Length: > 1 }) { float f = k * (act.glow.Length - 1); int i = Mathf.Min((int)f, act.glow.Length - 2); g = Mathf.Lerp(act.glow[i], act.glow[i + 1], f - i); } if (t >= 1 && !hold) act = null;
         }
         rig.Apply(P); if (rig.go.activeInHierarchy) motion.Apply(dt, act != null ? name : null, Mathf.Clamp01(t), hold, .1f); flash = Mathf.Max(0, flash - dt * 6); glow = U.Damp(glow, g, 18, dt); foreach (var m in mats) { m.SetFloat("_Flash", flash * flash); m.SetFloat("_GlowK", glow); }
     }

@@ -82,8 +82,8 @@ public static class LumenImport
         var p = AssetDatabase.LoadAssetAtPath<PanelSettings>(ui + "Panel.asset"); if (!p) { p = ScriptableObject.CreateInstance<PanelSettings>(); AssetDatabase.CreateAsset(p, ui + "Panel.asset"); } p.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ui + "Theme.tss"); p.scaleMode = PanelScaleMode.ScaleWithScreenSize; p.referenceResolution = new Vector2Int(1600, 900); p.screenMatchMode = PanelScreenMatchMode.Expand; EditorUtility.SetDirty(p); AssetDatabase.SaveAssets(); Debug.Log("LUMEN EFFECTS DONE");
     }
 
-    /** The nine-tailed fox alone, after a change to Tools/export/kitsune.js. */
-    [MenuItem("Lumen/Import nine-tailed fox")] public static void Kitsune() { Rig("foe-kitsune"); AssetDatabase.SaveAssets(); Debug.Log("LUMEN FOX DONE"); }
+    /** Every enemy of the worlds named with -worlds, after a change to their models or moves. */
+    [MenuItem("Lumen/Import enemies")] public static void Foes() { foreach (int w in Worlds()) foreach (var r in Rigs[w - 1]) if (r != "hero") Rig(r); AssetDatabase.SaveAssets(); Debug.Log("LUMEN FOES DONE"); }
 
     /** Clothes and moves of the classes, from Tools/export/classes.js. */
     [MenuItem("Lumen/Import classes")] public static void Classes() { const string at = Out + "/Resources/classes.asset"; AssetDatabase.DeleteAsset(at); Rig("classes"); foreach (var m in meshes) AssetDatabase.AddObjectToAsset(m, at); AssetDatabase.SaveAssets(); Debug.Log("LUMEN CLASSES DONE"); }
@@ -211,7 +211,7 @@ public static class LumenImport
     }
     static void Rig(string name)
     {
-        Load(name); var r = ScriptableObject.CreateInstance<RigData>(); r.bones = B.rig.bones.Select(b => b.name).ToArray(); r.parents = B.rig.bones.Select(b => b.parent).ToArray(); r.clips = B.clips; int from = B.clips.Min(c => c.offset), to = B.clips.Max(c => c.offset + c.frames * r.bones.Length * 32); r.data = F(from, (to - from) / 4); foreach (var c in r.clips) c.offset = (c.offset - from) / 4;
+        Load(name); if (name.StartsWith("foe-")) foreach (var move in new[] { "attack1", "attack2", "slam", "charge", "cast", "roar", "hit", "stagger", "spawn", "die" }) if (B.clips.All(c => c.name != move)) Debug.LogError($"{name} has no {move}: it would stand still"); var r = ScriptableObject.CreateInstance<RigData>(); r.bones = B.rig.bones.Select(b => b.name).ToArray(); r.parents = B.rig.bones.Select(b => b.parent).ToArray(); r.clips = B.clips; int from = B.clips.Min(c => c.offset), to = B.clips.Max(c => c.offset + c.frames * r.bones.Length * 32); r.data = F(from, (to - from) / 4); foreach (var c in r.clips) c.offset = (c.offset - from) / 4;
         // clip data is stored in one run only when no mesh was added in between, which the exporter guarantees
         r.height = B.rig.height; r.radius = B.rig.radius; r.muzzleBone = B.rig.muzzle.bone; r.muzzle = V(B.rig.muzzle.pos); r.parts = B.nodes.Select(n => new RigData.Part { name = n.name, mesh = meshes[n.mesh], material = mats[n.materials[0]], reach = n.reach is { Length: 2 } ? new Vector2(n.reach[0], n.reach[1]) : default }).ToArray(); Asset(r, $"Resources/{name}.asset");
     }
