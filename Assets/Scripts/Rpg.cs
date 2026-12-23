@@ -197,12 +197,25 @@ public class Rpg
 
     // ---------------------------------------------------------------- save file
     public static bool test; // the automatic play-through must not touch the player's save
-    public void Save() { saveAt = -1; active = true; if (test) return; for (int i = 0; i < skills.Length; i++) d.skills[i] = skills[i].rank; try { string tmp = SavePath + ".tmp"; File.WriteAllText(tmp, JsonUtility.ToJson(d)); if (File.Exists(SavePath)) File.Replace(tmp, SavePath, null); else File.Move(tmp, SavePath); } catch (Exception e) { Debug.LogWarning("Could not save: " + e.Message); } }
+    public void Save() { saveAt = -1; active = true; if (test) return; for (int i = 0; i < skills.Length; i++) d.skills[i] = skills[i].rank; try { string tmp = SavePath + ".tmp"; File.WriteAllText(tmp, JsonUtility.ToJson(d)); for (int i = 0; i < d.worn.Length; i++) if (string.IsNullOrEmpty(d.worn[i]?.id)) d.worn[i] = null; /* writing fills empty places with blank items */ if (File.Exists(SavePath)) File.Replace(tmp, SavePath, null); else File.Move(tmp, SavePath); } catch (Exception e) { Debug.LogWarning("Could not save: " + e.Message); } }
     static Data Read() { if (test) return null; try { var o = File.Exists(SavePath) ? JsonUtility.FromJson<Data>(File.ReadAllText(SavePath)) : null; return o is { attrs: { Length: 4 }, skills: { Length: 15 }, ranks: { Length: 4 }, worn: { Length: 6 }, pack: not null } && o.level is >= 1 and <= MaxLevel ? o : null; } catch (Exception e) { Debug.LogWarning("Save could not be read: " + e.Message); return null; } }
     public static bool HasSave => Read() != null; public static int SavedLevel => Read()?.level ?? 0;
+    /** An item as it came from a file or a friend, or null when something about it is wrong. */
+    Item Ok(Item i)
+    {
+        if (i == null || string.IsNullOrEmpty(i.id) || i.stats?.Length != Stat.Count || Array.IndexOf(Slots, i.slot) < 0) return null; if (string.IsNullOrEmpty(i.kind) || !Weapons.ContainsKey(i.kind)) i.kind = i.slot == "weapon" ? "sword" : null; if (string.IsNullOrEmpty(i.element) || !Elements.ContainsKey(i.element)) i.element = null; if (string.IsNullOrEmpty(i.set) || !Sets.ContainsKey(i.set)) i.set = null; i.rarity = Mathf.Clamp(i.rarity, 0, 5); i.tier = Mathf.Clamp(i.tier, 0, 4); nextId = Mathf.Max(nextId, int.TryParse(i.id[1..], out int n) ? n + 1 : 1); return i;
+    }
+    /** An item a friend sent: nothing in it is trusted. */
+    public Item Parse(string s)
+    {
+        Item i = null; try { if (s.Length < 1200) i = JsonUtility.FromJson<Item>(s); } catch (ArgumentException) { } if (i != null) i.id = "i0"; i = i == null ? null : Ok(i); if (i == null) return null; string Clean(string t, int n) => new string((t ?? "").Where(c => !char.IsControl(c) && c is not ('<' or '>')).Take(n).ToArray());
+        i.name = Clean(i.name, 60); i.desc = Clean(i.desc, 160); i.level = Mathf.Clamp(i.level, 1, MaxLevel); i.plus = Mathf.Clamp(i.plus, 0, MaxTemper); i.value = Mathf.Clamp(i.value, 0, 100000); for (int k = 0; k < i.stats.Length; k++) i.stats[k] = float.IsFinite(i.stats[k]) ? Mathf.Clamp(i.stats[k], 0, 5000) : 0; i.id = NewId(); return i;
+    }
+    /** Takes an item out of the pack, to drop it or give it away. */
+    public bool Lose(Item it) { if (!d.pack.Remove(it)) return false; Changed(); return true; }
     public bool Load()
     {
-        var o = Read(); if (o == null) return false; d = o; Item Ok(Item i) { if (i == null || string.IsNullOrEmpty(i.id) || i.stats?.Length != Stat.Count || Array.IndexOf(Slots, i.slot) < 0) return null; if (string.IsNullOrEmpty(i.kind) || !Weapons.ContainsKey(i.kind)) i.kind = i.slot == "weapon" ? "sword" : null; if (string.IsNullOrEmpty(i.element) || !Elements.ContainsKey(i.element)) i.element = null; if (string.IsNullOrEmpty(i.set) || !Sets.ContainsKey(i.set)) i.set = null; i.rarity = Mathf.Clamp(i.rarity, 0, 5); i.tier = Mathf.Clamp(i.tier, 0, 4); nextId = Mathf.Max(nextId, int.TryParse(i.id[1..], out int n) ? n + 1 : 1); return i; }
+        var o = Read(); if (o == null) return false; d = o;
         d.worn = d.worn.Select(Ok).ToArray(); d.pack = d.pack.Select(Ok).Where(i => i != null).Take(MaxPack).ToList(); for (int i = 0; i < 4; i++) d.ranks[i] = Mathf.Clamp(d.ranks[i], 0, 3); for (int i = 0; i < skills.Length; i++) skills[i].rank = Mathf.Clamp(d.skills[i], 0, skills[i].max); if (!HeroModel.Skins.ContainsKey(d.skin ?? "")) d.skin = "aurora"; d.gold = Mathf.Max(0, d.gold); d.skins ??= new(); if (d.crimson && !d.skins.Contains("crimson")) d.skins.Add("crimson"); if (!HasSkin(d.skin)) d.skin = "aurora"; d.offerings = Mathf.Clamp(d.offerings, 0, MaxOfferings); d.cleared = Mathf.Clamp(d.cleared, 0, Game.Worlds.Length); d.world = Mathf.Clamp(d.world, 1, Game.Worlds.Length); trance = 0; Derive(); active = true; return true;
     }
     public void Reset() { var o = Read(); if (o != null) { d.skins = d.skins.Union(o.skins ?? new()).ToList(); if (o.crimson && !d.skins.Contains("crimson")) d.skins.Add("crimson"); if (!active) d.skin = o.skin; } Fresh(); if (!test && File.Exists(SavePath)) File.Delete(SavePath); active = false; }

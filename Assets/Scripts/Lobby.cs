@@ -28,7 +28,7 @@ public static partial class Net
     static uint Num(IPAddress a) { var b = a.GetAddressBytes(); return (uint)(b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]); } static string Dots(uint ip) => string.Join(".", Bytes(ip));
 
     // ---------------------------------------------------------------- opening, joining, leaving
-    static void Start() { var set = new NetworkSettings(); set.WithNetworkConfigParameters(connectTimeoutMS: 500, maxConnectAttempts: 7, disconnectTimeoutMS: 20000); set.WithReliableStageParameters(windowSize: 64); net = NetworkDriver.Create(set); sure = net.CreatePipeline(typeof(ReliableSequencedPipelineStage)); }
+    static void Start() { var set = new NetworkSettings(); set.WithNetworkConfigParameters(connectTimeoutMS: 500, maxConnectAttempts: 7, disconnectTimeoutMS: 30000); set.WithReliableStageParameters(windowSize: 64); net = NetworkDriver.Create(set); sure = net.CreatePipeline(typeof(ReliableSequencedPipelineStage)); }
     public static bool Create()
     {
         Leave(); Start(); bool ok = false; for (port = Port; port < Port + 10 && !ok; port++) ok = net.Bind((alone ? NetworkEndpoint.LoopbackIpv4 : NetworkEndpoint.AnyIpv4).WithPort((ushort)port)) == 0; port--; if (!ok || net.Listen() != 0) { Leave(); Say("The lobby could not be opened. Is another one running?"); return false; }
@@ -46,10 +46,10 @@ public static partial class Net
         foreach (var p in peers) { Drop(p); if (net.IsCreated && p.wired) net.Disconnect(p.line); } if (net.IsCreated) { net.ScheduleUpdate().Complete(); net.Dispose(); } peers.Clear(); Fade(); Host = Client = busy = rec = false; Me = 0; code = status = ""; rev++; if (close != null) { Task.Run(close); close = null; } router = null;
     }
     static void Fade() { foreach (var g in ghosts.Values) if (g.fx.go) g.fx.Destroy(); ghosts.Clear(); warns.Clear(); mine.Clear(); }
-    static void Drop(Peer p) { if (p.hero == null) return; Game.heroes.Remove(p.hero); if (Game.state != "loading") p.hero.Destroy(); p.hero = null; if (Host) Game.foes.Party(); }
+    static void Drop(Peer p) { if (Host) votes.Remove(p.id); if (p.hero == null) return; Game.cinema.Left(p.hero); Game.heroes.Remove(p.hero); if (Game.state != "loading") p.hero.Destroy(); p.hero = null; if (Host) Game.foes.Party(); }
     static void Lost(Peer p)
     {
-        if (Host) { Drop(p); peers.Remove(p); if (p.joined) { Game.ui.Toast(p.name + " left", "warn"); Roll(); } rev++; return; }
+        if (Host) { Drop(p); peers.Remove(p); Count(-1); if (p.joined) { Game.ui.Toast(p.name + " left", "warn"); Roll(); } rev++; return; }
         if (busy) { if (++wanted < doors.Count && !p.joined) { Knock(); return; } string why = status.StartsWith("Looking") ? "Nobody answered. Check the code, and ask your friend to open the lobby to the internet if you are not on the same network." : status; Leave(); Say(why); return; }
         bool play = Game.state != "menu"; Leave(); Say("The lobby was closed."); if (play) { Game.rpg.Save(); Game.I.Menu(); }
     }
@@ -72,7 +72,7 @@ public static partial class Net
                 { int n = Mathf.Min(r.ReadByte(), MaxPlayers); var have = new HashSet<byte>(); for (int i = 0; i < n; i++) { byte x = r.ReadByte(); string name = Clean(r.ReadString()); have.Add(x); var p = x == 0 ? from : peers.Find(q => q.id == x && q != from); if (p == null) peers.Add(p = new Peer { id = x, joined = true, ready = false }); p.name = name; } foreach (var p in peers.Where(p => !have.Contains(p.id)).ToList()) { Drop(p); peers.Remove(p); Game.ui.Toast(p.name + " left", "warn"); } rev++; break; }
             case M.Travel: epoch = r.ReadByte(); foreach (var p in peers) p.ready = false; Game.I.Go(Mathf.Clamp(r.ReadByte(), 1, Game.Worlds.Length)); break;
             case M.Ready:
-                if (r.ReadByte() != epoch || !from.joined) break; from.ready = true; New(M.Reset); Send(from); foreach (var e in Game.foes.list) if (e.alive) Foe(e, from); New(M.Errand).Write(Game.world.quest.Mask); w.Write((byte)Game.world.quest.State); w.Write(Game.world.quest.open); Send(from); foreach (int i in Game.arena.Broken) { New(M.Rock).Write((byte)i); Send(from); } Dress(from); foreach (var p in peers) if (p != from && p.look != null) Pass(p.look, from); break;
+                if (r.ReadByte() != epoch || !from.joined) break; from.ready = true; New(M.Reset); Send(from); foreach (var e in Game.foes.list) if (e.alive) Foe(e, from); New(M.Errand).Write(Game.world.quest.Mask); w.Write((byte)Game.world.quest.State); w.Write(Game.world.quest.open); Send(from); foreach (int i in Game.arena.Broken) { New(M.Rock).Write((byte)i); Send(from); } Game.world.Tell(from); Dress(from); foreach (var p in peers) if (p != from && p.look != null) Pass(p.look, from); break;
         }
         return true;
     }

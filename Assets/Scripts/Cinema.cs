@@ -7,7 +7,15 @@ public partial class Cinema
     // Boss shots are measured in boss heights, hero shots in metres: toward the other one, sideways, up. The shots are in Shots.cs.
     Shot[] shots; int n, cue; float t, climb, drop, height, form, silk; Prop strand; Vector3 knot; Action<float> show; bool dying; Foe e; Action done; Vector3 f, s, cam, look; Finish fin; public Dial dial;
     public class Dial { public const float Turn = 1.7f, Arc = 42; public float from, angle, rest; public string state = "run"; public void Step(float dt, bool press) { if (state != "run") return; angle += 360 / Turn * dt; if (press) state = angle >= from && angle <= from + Arc ? "hit" : "miss"; else if (angle >= 360) state = "miss"; } }
-    Action<bool> dialDone; static Player P => Game.player; static bool Skip => Game.input.Pressed("jump") || Game.input.Pressed("pause"); public bool Finishing => fin != null || show != null;
+    Action<bool> dialDone; static Player P => Game.player; static bool Press => Game.input.Pressed("jump") || Game.input.Pressed("pause"); static bool Skip => cut || !Shared && Press;
+    /** Shared: the whole party watches, and it ends early only when everyone wants to. */
+    public static bool Shared; static bool cut, voted; Friend star; public static void Fresh(bool shared) { cut = voted = false; Shared = shared; } public bool Active => shots != null || fin != null || show != null || dial != null;
+    /** Ends whatever runs, at once. */
+    public void Cut() { if (dial != null) { dial = null; Game.ui.Dial(null); } cut = true; for (int i = 0; i < 4 && Active; i++) Update(.35f); cut = false; }
+    /** The friend this scene is about has left. */
+    public void Left(Friend f) { if (star != f) return; star = null; Cut(); }
+    void Act(string n, float d) => (star?.Model ?? P.model).Play(n, d); void Puppet(float dt, Vector3 at, float y) { if (star != null) { star.Puppet(dt, at, y); P.Hold(dt, e.pos); } else P.Puppet(dt, at, y); }
+    public bool Finishing => fin != null || show != null;
 
     void Play(Foe b, Shot[] what, bool death, Action fn) { e = b; shots = what; dying = death; done = fn; n = cue = 0; t = climb = drop = form = silk = 0; f = (P.pos - b.pos).Y(0); f = f.sqrMagnitude > .01f ? f.normalized : U.Dir(b.yaw); s = new Vector3(-f.z, 0, f.x); if (!death) { b.yaw = U.Yaw(f); b.Settle(); } Aim(0); }
     public void Entrance(Foe b, Action fn) => Play(b, Wakes[b.type], false, fn); public void Death(Foe b, Action fn) => Play(b, Falls[b.type], true, fn);
@@ -42,6 +50,7 @@ public partial class Cinema
             P.Hold(dt, e.pos); e.model.Update(dt * .3f); Game.ui.Dial(dial); if (dial.state != "run") { if ((dial.rest -= dt) > 0) return .3f; bool ok = dial.state == "hit"; dial = null; Game.ui.Dial(null); dialDone(ok); return .3f; }
             dial.Step(dt, Game.input.Pressed("jump")); if (dial.state == "run") return .3f; bool hit = dial.state == "hit"; dial.rest = hit ? .3f : .6f; Game.sound.Play(hit ? "crit" : "block"); if (hit) Fx.Shake(.3f, .25f); return .3f;
         }
+        if (Shared && !voted && Press) { voted = true; Net.Vote(); }
         if (show != null) { show(dt); return 1; } if (fin != null) { fin.Update(dt); return fin?.slowNow ?? 1; } if (shots == null) return 1; if (Skip) { End(); return 1; } t += dt; var x = shots[n]; while (cue < x.cues.Length && t >= x.cues[cue].t) Cue(x.cues[cue++].cue);
         if (e.model.root) e.model.root.position = e.pos; if (climb > 0) { climb -= dt; e.model.root.position = e.pos.Up(-e.height * 1.15f * Mathf.Pow(Mathf.Max(0, climb / 1.8f), 1.6f)); if (Random.value < dt * 14) Burst(e.def.fx, 1.6f); }
         if (drop > 0) { drop -= dt; float u = Mathf.Max(0, drop / 1.7f); e.model.root.position = e.pos.Up(height * u * (2 - u)); if (drop <= 0) { Snd("slam"); Snd("explosion"); Burst("dust", 3); Burst(e.def.fx, 2.5f); Fx.Shake(.7f, .8f); } }
@@ -50,7 +59,7 @@ public partial class Cinema
         P.Hold(dt * x.speed, e.pos); Game.foes.Update(dt * x.speed); foreach (var o in Game.foes.list) if (o.alive && !o.asleep && !o.hidden) { o.model.Locomotion(0); o.model.Update(dt); } Aim(U.Smooth(0, 1, Mathf.Min(1, t / x.dur))); if (t >= x.dur) { n++; t = cue = 0; if (n >= shots.Length) End(); } return x.speed;
     }
     public void Timing(Foe b, Action<bool> fn) { e = b; dialDone = fn; dial = new Dial { from = 110 + Random.value * 195 }; Game.sound.Play("aegis", .5f); }
-    int style = -1; public void Finisher(Foe b, Action fn, int which = -1) { e = b; style = which >= 0 ? which : style < 0 ? Random.Range(0, 4) : (style + Random.Range(1, 4)) % 4; fin = new Finish(this, b, style, () => { fin = null; fn(); }); }
+    int style = -1; public int Style() => style < 0 ? Random.Range(0, 4) : (style + Random.Range(1, 4)) % 4; public void Finisher(Foe b, Action fn, int which = -1, Friend by = null) { e = b; star = by; style = which >= 0 ? which : Style(); fin = new Finish(this, b, style, () => { fin = null; star = null; fn(); }); }
 
     // ---------------------------------------------------------------- the executions
     class Finish
@@ -62,12 +71,12 @@ public partial class Cinema
         static Mesh Flat(float r0, int seg) { var v = new List<Vector3>(); var no = new List<Vector3>(); var ix = new List<int>(); for (int i = 0; i <= seg; i++) { float a = i * U.Tau / seg, o = seg == 4 ? Mathf.Sqrt(2) : 1; v.Add(U.Dir(a) * r0); v.Add(U.Dir(a) * o); no.Add(Vector3.up); no.Add(Vector3.up); if (i > 0) ix.AddRange(new[] { i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1 }); } return new Mesh { vertices = v.ToArray(), normals = no.ToArray(), triangles = ix.ToArray() }; }
         GameObject Part(Mesh m, int k) { var mat = Fx.Mat("Finish"); mat.SetFloat("_Kind", k); mat.SetVector("_Col", col); mat.SetFloat("_K", 1); var g = Fx.New("part", m, mat, group.transform); mats[g] = mat; g.SetActive(false); return g; }
         float K(float a, float b) => U.Smooth(0, 1, Mathf.Clamp01((t - a) / (b - a))); static float L(float a, float b, float k) => Mathf.LerpUnclamped(a, b, k); Vector3 At(float a, float b, float y) => c + f * a + s * b + Vector3.up * y;
-        void Sfx(string n, float v = 1) => Game.sound.Play(n, v, c); void B(string k, Vector3 p, float scale, int count = 20) => Fx.Burst(k, p, k is "explosion" or "stone" or "dust" ? null : col, scale, default, count); void Pose(string n, float d) => P.model.Play(n, d); void On(float at, Action fn) => cues.Add((at, fn)); void Flash() => e.model.Flash(); void Strikes() { Vector3 x = At(0, 0, lift + 1.5f); B("crit", x, 1.2f); B("spark", x, 1.6f); }
+        void Sfx(string n, float v = 1) => Game.sound.Play(n, v, c); void B(string k, Vector3 p, float scale, int count = 20) => Fx.Burst(k, p, k is "explosion" or "stone" or "dust" ? null : col, scale, default, count); void Pose(string n, float d) => C.Act(n, d); void On(float at, Action fn) => cues.Add((at, fn)); void Flash() => e.model.Flash(); void Strikes() { Vector3 x = At(0, 0, lift + 1.5f); B("crit", x, 1.2f); B("spark", x, 1.6f); }
 
         public Finish(Cinema owner, Foe boss, int style, Action fn)
         {
-            C = owner; e = boss; kind = style; done = fn; c = e.pos; D = e.radius + 5; f = (P.pos - c).Y(0); f = f.sqrMagnitude < .1f ? Vector3.forward : f.normalized; var l = Game.level; if (U.Flat(c + f * D, l.arena) > l.arenaRadius - 1) f = (l.arena - c).Y(0).normalized; s = new Vector3(-f.z, 0, f.x); p0 = At(D, 0, 0); p0.y = Game.phys.Ground(p0.x, p0.z, c.y + 1.5f); H = Mathf.Max(11, e.height * 1.5f + 6); top = At(3, 0, H); back = U.Yaw(-f); col = P.Tint; col *= 1.1f / Mathf.Max(col.r, col.g, col.b, .01f);
-            var m = Blade(P.kindId); big = Part(m, 0); for (int i = 0; i < N; i++) { small[i] = Part(m, 0); float a = L(-1.75f, 1.75f, i % 9 / 8f), r = i < 9 ? 5 : 7.2f; from[i] = At(5.5f + (i < 9 ? 0 : 1.5f), Mathf.Sin(a) * r, H + Mathf.Cos(a) * r * .8f + 1.5f); float b = i * 2.4f, q = Mathf.Sqrt((i + .5f) / N) * (e.radius + 3); to[i] = At(Mathf.Cos(b) * q, Mathf.Sin(b) * q, .4f); }
+            C = owner; e = boss; kind = style; done = fn; c = e.pos; D = e.radius + 5; f = ((C.star?.pos ?? P.pos) - c).Y(0); f = f.sqrMagnitude < .1f ? Vector3.forward : f.normalized; var l = Game.level; if (U.Flat(c + f * D, l.arena) > l.arenaRadius - 1) f = (l.arena - c).Y(0).normalized; s = new Vector3(-f.z, 0, f.x); p0 = At(D, 0, 0); p0.y = Game.phys.Ground(p0.x, p0.z, c.y + 1.5f); H = Mathf.Max(11, e.height * 1.5f + 6); top = At(3, 0, H); back = U.Yaw(-f); col = C.star?.Tint ?? P.Tint; col *= 1.1f / Mathf.Max(col.r, col.g, col.b, .01f);
+            var m = Blade(C.star?.Kind ?? P.kindId); big = Part(m, 0); for (int i = 0; i < N; i++) { small[i] = Part(m, 0); float a = L(-1.75f, 1.75f, i % 9 / 8f), r = i < 9 ? 5 : 7.2f; from[i] = At(5.5f + (i < 9 ? 0 : 1.5f), Mathf.Sin(a) * r, H + Mathf.Cos(a) * r * .8f + 1.5f); float b = i * 2.4f, q = Mathf.Sqrt((i + .5f) / N) * (e.radius + 3); to[i] = At(Mathf.Cos(b) * q, Mathf.Sin(b) * q, .4f); }
             var seal = Flat(0, 4); for (int i = 0; i < 5; i++) runes[i] = Part(seal, 1); pillar = Part(Fx.Tube(Vector2.one), 2); var ring = Flat(.7f, 72); for (int i = 0; i < 3; i++) waves[i] = Part(ring, 3); var cut = new Mesh { vertices = new[] { new Vector3(-.013f, 0), new(.013f, 0), new(-.013f, 1), new(.013f, 1) }, normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back }, triangles = new[] { 0, 1, 2, 2, 1, 3 } };
             for (int i = 0; i <= Cuts; i++) { if (i < Cuts) cuts[i] = Part(cut, 4); float a = i * 2.72f, r = i > 0 && i < Cuts ? e.radius + 4 : D; path[i] = i == 0 || i == Cuts ? p0 : At(Mathf.Cos(a) * r, Mathf.Sin(a) * r, i % 2 == 1 ? Mathf.Min(3.2f, e.height * .6f) * Mathf.Abs(Mathf.Sin(i * 1.7f)) : .1f); }
             if (kind != 2) { On(0, () => { Pose("charge", 30); Sfx("aegis"); B("levelup", p0, 1); }); On(.7f, () => { B("magic", p0, 2.4f, 60); Sfx("levelup", .7f); }); }
@@ -142,12 +151,12 @@ public partial class Cinema
             }
             if (t < 1) return Close(1, -1); if (t < 3.35f) { q = K(1, 3.35f); w = L(-.5f, -2.6f, q); r = e.radius + L(10, 8, q); a = At(Mathf.Cos(w) * r, Mathf.Sin(w) * r, L(1.4f, 3.4f, q)); b = At(0, 0, lift + 1.2f + e.height * .3f); return 62; } if (t < 4.25f) { q = K(3.35f, 4.25f); a = At(D + 2.6f, L(1.5f, 1.1f, q), 1); b = At(0, 0, L(4.6f, 5.2f, q)); return 58; } if (t < hit + .9f) { a = At(7, 12 + e.radius, 1.6f); b = At(.5f, 0, 3.4f); return 62; } return WalkOff(hit + .9f, end, -1);
         }
-        void Stop() { Strike(); UnityEngine.Object.Destroy(group); foreach (var m in mats.Values) UnityEngine.Object.Destroy(m); e.Sync(); Game.I.Dim(0); P.Puppet(0, p0, back); P.TakeCamera(e, 1); done(); }
+        void Stop() { Strike(); UnityEngine.Object.Destroy(group); foreach (var m in mats.Values) UnityEngine.Object.Destroy(m); e.Sync(); Game.I.Dim(0); if (C.star != null) C.star.Release(); else P.Puppet(0, p0, back); P.TakeCamera(e, 1); done(); }
         public void Update(float dt)
         {
             if (t > .3f && Skip) { Stop(); return; } t += dt * (t > hit + .02f && t < hit + .12f ? .35f : 1); while (cue < cues.Count && t >= cues[cue].t) cues[cue++].fn(); foreach (Transform m in group.transform) m.gameObject.SetActive(false); foreach (var m in mats.Values) m.SetFloat("_T", t); hero = p0; yaw = back; slow = 1; Frame();
             if (t >= hit) { Rune(0, .08f, 2 + 9 * K(hit, hit + .9f), 1 - K(hit, end), c); Beam(c, 1 + 4.5f * K(hit, hit + .3f), 60, 1.1f * (1 - K(hit + hold, hit + hold + 1))); for (int i = 0; i < 3; i++) { float q = Mathf.Clamp01((t - hit - i * .16f) / .9f); Put(waves[i], c.Up(.3f + i * .7f), Vector3.one * (1 + 26 * (1 - (1 - q) * (1 - q))), q > 0 ? 1 - q : 0); } } // the blow itself looks the same whichever way it comes
-            P.Puppet(dt * slow, hero, yaw); Game.I.Dim(t < hit ? .74f * K(.1f, 1) : .74f * (1 - K(hit, hit + .5f))); e.model.Locomotion(0); e.model.Update(dt * slow); e.model.root.position = e.pos.Up(lift); C.Place(View(), 1.2f); if (t >= end) Stop();
+            C.Puppet(dt * slow, hero, yaw); Game.I.Dim(t < hit ? .74f * K(.1f, 1) : .74f * (1 - K(hit, hit + .5f))); e.model.Locomotion(0); e.model.Update(dt * slow); e.model.root.position = e.pos.Up(lift); C.Place(View(), 1.2f); if (t >= end) Stop();
         }
     }
 }

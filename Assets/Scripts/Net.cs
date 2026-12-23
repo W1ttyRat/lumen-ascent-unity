@@ -3,10 +3,10 @@ using System; using System.Collections.Generic; using System.IO; using System.Li
 
 public static partial class Net
 {
-    enum M : byte { Hello, Welcome, Refuse, Players, Travel, Ready, Burst, Sound, Warn, WarnOff, Shot, ShotEnd, Shake, Text, Bolt, Move, Look, Quest, Reset, Foe, Gone, Act, Killed, Spike, Spill, Wave, Blow, Errand, Rock, Hit, Status, Mimic, Finish, Parried, Execute }
+    enum M : byte { Hello, Welcome, Refuse, Players, Travel, Ready, Burst, Sound, Warn, WarnOff, Shot, ShotEnd, Shake, Text, Bolt, Move, Look, Quest, Reset, Foe, Gone, Act, Killed, Spike, Spill, Wave, Blow, Errand, Rock, Scene, Votes, Cut, Mimics, Taken, Lay, Gift, Hit, Status, Finish, Parried, Execute, Vote, Claim, Drop, Give }
     /** One player of the party. The host has a line to everyone, the others only to the host. */
     public class Peer { public byte id; public string name = "Traveller"; public NetworkConnection line; public bool wired, joined, ready; public float age, closing; public readonly Queue<byte[]> queue = new(); public Friend hero; public byte[] look; }
-    const int Version = 2, Packet = 1100; public const int MaxPlayers = 4; const float Beat = .05f;
+    const int Version = 3, Packet = 1100; public const int MaxPlayers = 4; const float Beat = .05f;
 
     public static bool Host, Client; public static bool On => Host || Client; public static float Clock; public static byte Me; public static readonly List<Peer> peers = new();
     /** While true, everything seen and heard on this machine is passed on to the friends. */
@@ -84,17 +84,47 @@ public static partial class Net
             case M.Blow: { float raw = r.F(); var e = FoeOf(r); var d = r.V(); bool heavy = r.ReadBoolean(); float knock = r.F(99); bool un = r.ReadBoolean(); float root = r.F(9); bool sure = r.ReadBoolean(); string status = r.ReadString(); if (sure) P.Expect(); rec = true; var how = P.TakeDamage(raw, e, d, heavy, knock, un, root, status == "" ? null : status); rec = false; if (how == "parried" && !sure && e != null) { New(M.Parried).Write((ushort)e.id); Send(); } break; }
             case M.Errand: Game.world.quest.Catch(r.ReadInt64(), r.ReadByte(), r.ReadBoolean()); break;
             case M.Rock: Game.arena.Break(r.ReadByte()); break;
-            // the host decides what these do to an enemy
+            case M.Scene: { int k = r.ReadByte(); var e = FoeOf(r); var h = FoeOf(r); Game.I.Watch(k, e, h, r.ReadByte(), Mathf.Min(r.ReadByte(), 3)); break; }
+            case M.Votes: Game.ui.Skip(r.ReadByte(), r.ReadByte()); break;
+            case M.Cut: if (Game.state == "cutscene" && Cinema.Shared) Game.cinema.Cut(); break;
+            case M.Mimics: Game.world.Mimics(r.ReadUInt64()); break;
+            case M.Taken: { int k = r.ReadByte(), i = r.ReadUInt16(); byte by = r.ReadByte(); Game.world.Taken(k, i, by == Me, r.ReadBoolean(), by == 255); break; }
+            case M.Lay: { int i = r.ReadUInt16(); var p = r.V(); var it = Game.rpg.Parse(r.ReadString()); if (it != null) Game.world.Put(i, it, p); break; }
+            case M.Gift: { string name = Of(r.ReadByte())?.name ?? "A friend"; var it = Game.rpg.Parse(r.ReadString()); if (it != null) Receive(name, it); break; }
+            // the host decides what these do
             case M.Hit: { var e = FoeOf(r); float a = Mathf.Clamp(r.F(1e7f), 0, 1e6f), poise = r.F(9999); var o = new Blow { knock = r.F(99), dir = r.V() }; bool bl = r.ReadBoolean(); if (e == null) break; rec = true; e.model.Flash(); F.Take(e, a, poise, o, bl); break; }
             case M.Status: { var e = FoeOf(r); bool fire = r.ReadBoolean(); float a = Mathf.Clamp(r.F(1e7f), 0, 1e6f); rec = true; if (e != null) F.Status(e, fire, a, r.ReadBoolean()); break; }
-            case M.Mimic: { var p = r.V(); float y = r.F(9); int l = Mathf.Clamp(r.ReadByte(), 1, 60); rec = true; if (F.list.Count < 80) F.Mimic(p, y, l).drops = Mathf.Clamp(r.ReadByte(), 0, 2); break; }
-            case M.Finish: { rec = true; if (F.boss != null) F.Settle(F.boss, r.ReadBoolean()); break; }
+            case M.Claim: { int k = r.ReadByte(), i = r.ReadUInt16(); Game.world.Grant(k, i, who, Mathf.Clamp(r.ReadByte(), 1, 60)); break; }
+            case M.Drop: { var p = r.V(); var it = Game.rpg.Parse(r.ReadString()); if (it != null) Game.world.Lay(it, p); break; }
+            case M.Give: { byte to = r.ReadByte(); var it = Game.rpg.Parse(r.ReadString()); if (it == null) break; if (to == 0) Receive(from.name, it); else if (Of(to) is { ready: true } x) Gift(x, who, it); else Game.world.Lay(it, from.hero?.pos ?? P.pos); break; }
+            case M.Vote: Count(who); break;
+            case M.Finish: { rec = true; if (F.boss != null) Game.I.Finished(F.boss, r.ReadBoolean(), who); break; }
             case M.Parried: { var e = FoeOf(r); rec = true; if (e != null) F.Parried(e); break; }
-            case M.Execute: { var e = FoeOf(r); rec = true; if (e != null) F.Execute(e); break; }
+            case M.Execute: { var e = FoeOf(r); if (e != null) Game.I.Fatality(e, who); break; }
             default: throw new InvalidDataException();
         }
         rec = was;
     }
+    public static Friend Hero(byte id) => Of(id)?.hero;
+    // ---------------------------------------------------------------- scenes for everyone, things only one can have, and gifts
+    static readonly HashSet<byte> votes = new();
+    public static void Scene(int kind, Foe b, Foe h, byte by, int style) { votes.Clear(); if (!Party) return; New(M.Scene).Write((byte)kind); w.Write((ushort)b.id); w.Write((ushort)(h?.id ?? 0)); w.Write(by); w.Write((byte)style); Send(); }
+    public static void Cut() { if (!Party) return; New(M.Cut); Send(); }
+    /** This player has seen enough. */
+    public static void Vote() { if (Host) Count(0); else { New(M.Vote); Send(); } }
+    static void Count(int who) { if (Game.state != "cutscene" || !Cinema.Shared) return; if (who >= 0) votes.Add((byte)who); int all = peers.Count(p => p.ready) + 1; if (votes.Count >= all) { Game.cinema.Cut(); return; } if (votes.Count == 0) return; New(M.Votes).Write((byte)votes.Count); w.Write((byte)all); Send(); Game.ui.Skip(votes.Count, all); }
+    /** Guests ask the host for what they found; whoever asks first gets it. */
+    public static void Claim(int kind, int i) { New(M.Claim).Write((byte)kind); w.Write((ushort)i); w.Write((byte)Game.rpg.level); Send(); }
+    public static void Taken(int kind, int i, byte by, bool mimic, Peer to = null) { if (!Host || !Party) return; New(M.Taken).Write((byte)kind); w.Write((ushort)i); w.Write(by); w.Write(mimic); Send(to); }
+    public static void Mimics(ulong mask, Peer to) { New(M.Mimics).Write(mask); Send(to); }
+    public static void Lay(int id, Item it, Vector3 p, Peer to = null) { if (!Host || !Party) return; New(M.Lay).Write((ushort)id); w.Put(p); w.Write(JsonUtility.ToJson(it)); Send(to); }
+    public static void Drop(Item it, Vector3 p) { New(M.Drop).Put(p); w.Write(JsonUtility.ToJson(it)); Send(); }
+    static void Gift(Peer to, byte from, Item it) { New(M.Gift).Write(from); w.Write(JsonUtility.ToJson(it)); Send(to); }
+    /** Friends in this world, to give things to. */
+    public static IEnumerable<Peer> Near => peers.Where(p => p.joined && p.hero != null);
+    public static void Give(Peer to, Item it) { if (Host) Gift(to, 0, it); else { New(M.Give).Write(to.id); w.Write(JsonUtility.ToJson(it)); Send(); } }
+    static void Receive(string name, Item it) { if (Game.rpg.pack.Count >= Rpg.MaxPack) { Game.world.Drop(it); Game.ui.Toast($"{name} gave you {it.name}. Your pack is full, so it lies at your feet.", "warn"); return; } Game.rpg.Add(it); Game.ui.Toast($"A gift from {name}", "good"); }
+
     static Peer Of(byte id) => peers.Find(p => p.id == id && p.joined);
 
     // ---------------------------------------------------------------- what others should see and hear
@@ -129,7 +159,6 @@ public static partial class Net
     // guests only
     public static void Hit(Foe e, float amount, float poise, Blow o, bool blocked) { New(M.Hit).Write((ushort)e.id); w.Write(amount); w.Write(poise); w.Write(o.knock); w.Put(o.dir); w.Write(blocked); Send(); }
     public static void Status(Foe e, bool fire, float amount, bool fin) { New(M.Status).Write((ushort)e.id); w.Write(fire); w.Write(amount); w.Write(fin); Send(); }
-    public static void Mimic(Vector3 p, float yaw, int level, int drops) { New(M.Mimic).Put(p); w.Write(yaw); w.Write((byte)level); w.Write((byte)drops); Send(); }
     public static void Execute(Foe e) { New(M.Execute).Write((ushort)e.id); Send(); }
     public static void Finish(bool hit) { New(M.Finish).Write(hit); Send(); }
 
@@ -174,7 +203,7 @@ public static partial class Net
 public class Friend : IHero
 {
     public struct State { public Vector3 pos, vel; public float yaw, phase, hp, max; public int flags; }
-    public readonly Net.Peer peer; readonly HeroModel model = new(); Prop shell; State now; Vector3 from; float k = 1, yaw, moveT = 9, moveDur = 1; bool swing; Fx.Trail trail; public Vector3 pos { get; private set; }
+    public readonly Net.Peer peer; readonly HeroModel model = new(); Prop shell; State now; bool acted; public HeroModel Model => model; public string Kind { get; private set; } = "sword"; public Color Tint { get; private set; } = U.Hex(0x3fe0d0); Vector3 from; float k = 1, yaw, moveT = 9, moveDur = 1; bool swing; Fx.Trail trail; public Vector3 pos { get; private set; }
     bool Is(int f) => (now.flags & f) != 0; public Vector3 vel => now.vel; public bool alive => Is(1); public bool onGround => Is(2); public bool Climbing => Is(4); public float Health => now.max > 0 ? now.hp / now.max : 0; bool Safe => Is(32); bool Parry => Is(64);
     public Friend(Net.Peer p, Vector3 at) { peer = p; pos = from = at; model.SetWeapon(0, "sword", null); model.SetArmor(0); trail = new Fx.Trail(model.weaponBase, model.weaponTip, U.Hex(0x3fe0d0), .18f); model.Show(true); }
     public static State Read(BinaryReader r) { float F() { float f = r.ReadSingle(); if (float.IsNaN(f) || Mathf.Abs(f) > 1e6f) throw new InvalidDataException(); return f; } return new State { pos = new(F(), F(), F()), vel = new(F(), F(), F()), yaw = F(), phase = F(), hp = F(), max = F(), flags = r.ReadUInt16() }; }
@@ -182,10 +211,13 @@ public class Friend : IHero
     public void Write(BinaryWriter w) => Write(w, now);
     public void Set(State s) { bool back = !alive && (s.flags & 1) != 0; now = s; from = (s.pos - pos).sqrMagnitude > 16 ? s.pos : pos; k = 0; if (back) { model.Stop(); model.Dissolve(0); model.ResetCape(); } }
     public void Move(string name, float dur) { model.Play(name, dur); moveT = 0; moveDur = Mathf.Max(.05f, dur); swing = name.StartsWith("attack") || name == "heavy"; }
-    public void Look(BinaryReader r) { int tier = Mathf.Clamp(r.ReadByte(), 0, 4); string kind = r.ReadString(), el = r.ReadString(); int armor = Mathf.Clamp(r.ReadByte(), 0, 4); string skin = r.ReadString(); if (!Rpg.Weapons.ContainsKey(kind)) return; if (!Rpg.Elements.ContainsKey(el)) el = null; model.SetWeapon(tier, kind, el); model.SetArmor(armor); model.SetSkin(skin); trail.SetColor(el != null ? Rpg.Elements[el].color : Array.Find(Rpg.Skins, s => s.id == skin)?.color ?? U.Hex(0x3fe0d0)); }
+    public void Look(BinaryReader r) { int tier = Mathf.Clamp(r.ReadByte(), 0, 4); string kind = r.ReadString(), el = r.ReadString(); int armor = Mathf.Clamp(r.ReadByte(), 0, 4); string skin = r.ReadString(); if (!Rpg.Weapons.ContainsKey(kind)) return; if (!Rpg.Elements.ContainsKey(el)) el = null; model.SetWeapon(tier, kind, el); model.SetArmor(armor); model.SetSkin(skin); Kind = kind; trail.SetColor(Tint = el != null ? Rpg.Elements[el].color : Array.Find(Rpg.Skins, s => s.id == skin)?.color ?? U.Hex(0x3fe0d0)); }
+    /** While a scene moves this hero, what their machine says about the place does not count. */
+    public void Puppet(float dt, Vector3 at, float y) { acted = true; pos = at; yaw = y; trail.Stop(); model.root.SetPositionAndRotation(at, Quaternion.Euler(0, y * Mathf.Rad2Deg, 0)); model.grounded = true; model.vy = 0; model.climbing = model.blocking = model.sprinting = false; model.Show(true); model.Locomotion(0); model.Update(dt); }
+    public void Release() { acted = false; pos = from = now.pos; k = 1; }
     public void Update(float dt)
     {
-        k = Mathf.Min(1, k + dt / .065f); pos = Vector3.Lerp(from, now.pos, k); yaw = U.DampAngle(yaw, now.yaw, 18, dt); model.root.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0)); model.Show((pos - Game.player.pos).sqrMagnitude < 150 * 150); moveT += dt; float q = moveT / moveDur; if (swing && q > .24f && q < .8f && alive) trail.Start(); else trail.Stop();
+        if (acted) return; k = Mathf.Min(1, k + dt / .065f); pos = Vector3.Lerp(from, now.pos, k); yaw = U.DampAngle(yaw, now.yaw, 18, dt); model.root.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0)); model.Show((pos - Game.player.pos).sqrMagnitude < 150 * 150); moveT += dt; float q = moveT / moveDur; if (swing && q > .24f && q < .8f && alive) trail.Start(); else trail.Stop();
         model.grounded = onGround || !alive; model.vy = now.vel.y; model.climbing = Climbing; model.climbPhase = now.phase; model.blocking = Is(8); model.sprinting = Is(16); float v = alive && onGround && !Climbing ? now.vel.Y(0).magnitude : 0; model.Locomotion(v, v > .3f ? U.Wrap(U.Yaw(now.vel) - yaw) : 0); model.Update(dt); int h = now.flags >> 7; if (h is < 1 or > 3 || !alive) shell?.Hide(); else { shell ??= new Prop("cocoon", 0, 0); shell.Look(Player.Holds[h - 1]); shell.on = true; shell.pos = pos; shell.yaw = yaw; shell.Draw(dt); }
     }
     public string TakeDamage(float raw, Foe e, Vector3 dir, bool heavy, float knock, bool unblockable, float root, string status = null)
