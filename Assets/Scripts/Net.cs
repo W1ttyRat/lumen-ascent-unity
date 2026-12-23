@@ -3,14 +3,14 @@ using System; using System.Collections.Generic; using System.IO; using System.Li
 
 public static partial class Net
 {
-    enum M : byte { Hello, Welcome, Refuse, Players, Travel, Ready, Burst, Sound, Warn, WarnOff, Shot, ShotEnd, Shake, Text, Bolt, Move, Look, Quest, Reset, Foe, Gone, Act, Killed, Spike, Spill, Wave, Blow, Errand, Rock, Scene, Votes, Cut, Mimics, Taken, Lay, Gift, Hit, Status, Finish, Parried, Execute, Vote, Claim, Drop, Give }
+    enum M : byte { Hello, Welcome, Refuse, Players, Travel, Ready, Burst, Sound, Warn, WarnOff, Shot, ShotEnd, Shake, Text, Bolt, Move, Look, Quest, Raise, Reset, Foe, Gone, Act, Killed, Spike, Spill, Wave, Judge, Spare, Arm, Rush, Errand, Rock, Scene, Votes, Cut, Mimics, Taken, Lay, Gift, Hit, Status, Finish, Struck, Vote, Claim, Drop, Give }
     /** One player of the party. The host has a line to everyone, the others only to the host. */
     public class Peer { public byte id; public string name = "Traveller"; public NetworkConnection line; public bool wired, joined, ready; public float age, closing; public readonly Queue<byte[]> queue = new(); public Friend hero; public byte[] look; }
-    const int Version = 3, Packet = 1100; public const int MaxPlayers = 4; const float Beat = .05f;
+    const int Version = 4, Packet = 1100; public const int MaxPlayers = 4; const float Beat = 1 / 30f; public const float Glide = .045f; // Glide: how long a friend's screen takes to reach the newest place
 
     public static bool Host, Client; public static bool On => Host || Client; public static float Clock; public static byte Me; public static readonly List<Peer> peers = new();
     /** While true, everything seen and heard on this machine is passed on to the friends. */
-    public static bool rec; static NetworkDriver net; static NetworkPipeline sure; static byte epoch; static float beat; static int ids, asleep;
+    public static bool rec; static NetworkDriver net; static NetworkPipeline sure; static byte epoch; static float beat, sent; static int ids, asleep;
     static readonly MemoryStream ms = new(); static readonly BinaryWriter w = new(ms); static M kind; static bool Party => peers.Exists(p => p.ready);
 
     // ---------------------------------------------------------------- sending
@@ -44,7 +44,7 @@ public static partial class Net
             }
             if (net.IsCreated && Host && (!p.joined && p.age > 8 || p.closing > 0 && (p.closing -= dt) <= 0)) { net.Disconnect(p.line); Lost(p); }
         }
-        if (!net.IsCreated) return; Clock += dt; foreach (var p in peers) p.hero?.Update(dt); foreach (var g in ghosts.Values) g.Update(dt); if ((beat -= dt) <= 0) { beat = Beat; if (Party && Game.state != "menu") Snapshot(); } foreach (var p in peers) if (p.wired) Flush(p); net.ScheduleFlushSend(default).Complete();
+        if (!net.IsCreated) return; Clock += dt; foreach (var p in peers) p.hero?.Update(dt); foreach (var (id, g) in ghosts.ToArray()) g.Update(id, dt); if ((beat -= dt) <= 0) { beat = Beat; if (Party && Game.state != "menu") Snapshot(); } if ((sent -= dt) <= 0) { sent = 1 / 60f; foreach (var p in peers) if (p.wired) Flush(p); } net.ScheduleFlushSend(default).Complete();
     }
     static void Take(Peer p, byte[] b, bool certain)
     {
@@ -53,35 +53,45 @@ public static partial class Net
     }
 
     // ---------------------------------------------------------------- what came in
+    /** How many seconds later than usual this message came: a lost packet holds up all that follow it, but what it started has to end on time. */
+    static float Late(BinaryReader r) { float s = Game.clock - r.F(1e6f); return s > .03f ? Mathf.Min(s, 1) : 0; }
     static Foe FoeOf(BinaryReader r) { int id = r.ReadUInt16(); return Game.foes.list.Find(x => x.id == id); }
     static void Read(Peer from, byte[] b)
     {
         var r = new BinaryReader(new MemoryStream(b)); var m = (M)r.ReadByte(); byte who = r.ReadByte(); if (Lobby(from, m, r)) return; if (!from.ready || !from.joined) return; // still loading: about a world that is gone
-        if (m is >= M.Burst and <= M.Quest) { if (Host) Pass(b, null, from); } else if (Host != m >= M.Hit) throw new InvalidDataException();
+        if (m is >= M.Burst and <= M.Raise) { if (Host) Pass(b, null, from); } else if (Host != m >= M.Hit) throw new InvalidDataException();
         var P = Game.player; var F = Game.foes; bool was = rec; rec = false;
         switch (m)
         {
             case M.Burst: { string k = r.ReadString(); var p = r.V(); Color? c = r.ReadBoolean() ? r.C() : null; Fx.Burst(k, p, c, r.F(9), r.V(), Mathf.Min(r.F(), 80)); break; }
             case M.Sound: { string k = r.ReadString(); float v = r.F(9); var p = r.V(); Game.sound.Play(k, v, p, r.F(9)); break; }
-            case M.Warn: { int id = r.ReadInt32(), k = r.ReadByte(); var p = r.V(); float R = r.F(99), sec = r.F(99); var c = r.C(); warns[id] = Fx.Warn(k, p, R, sec, c, r.F(99), r.F(99), r.F(99)); break; }
+            case M.Warn: { int id = r.ReadInt32(), k = r.ReadByte(); var p = r.V(); float R = r.F(99), sec = r.F(99); var c = r.C(); warns[id] = Fx.Warn(k, p, R, sec, c, r.F(99), r.F(99), r.F(1e4f), Mathf.Min(Late(r), sec * .8f)); break; }
             case M.WarnOff: { if (warns.Remove(r.ReadInt32(), out var x)) x.Cancel(); break; }
             case M.Shot: { int id = r.ReadInt32(); string k = r.ReadString(); var p = r.V(); Color? c = r.ReadBoolean() ? r.C() : null; if (ghosts.Count < 400 && !ghosts.ContainsKey(id)) ghosts[id] = new Ghost { fx = new Fx.Shot(k, p, c, r.F(9)), from = p, to = p, at = p }; break; }
-            case M.ShotEnd: { if (ghosts.Remove(r.ReadInt32(), out var g)) g.fx.Destroy(); break; }
+            case M.ShotEnd: { int id = r.ReadInt32(); var p = r.V(); if (ghosts.Remove(id, out var g)) { g.Touch(id, g.at, p); g.fx.Destroy(); } break; }
             case M.Shake: { float a = r.F(9), s = r.F(9); var p = r.V(); Fx.Shake(a * Mathf.Clamp01(1.4f - Vector3.Distance(p, P.pos) / 35), s); break; }
             case M.Text: { var p = r.V(); string t = r.ReadString(); if (t.Length > 12) break; Fx.Text(p, t, r.C()); break; }
             case M.Bolt: { var p = r.V(); F.Bolt(p, r.V()); break; }
             case M.Move: { string k = r.ReadString(); Of(who)?.hero?.Move(k, r.F(99)); break; }
             case M.Look: { var x = Of(who); if (x != null) { x.look = b; x.hero?.Look(r); } break; }
             case M.Quest: { int i = r.ReadByte(); Game.world.quest.Heard(i); break; }
+            case M.Raise: if (r.ReadByte() == Me) P.Revive(.4f); break;
             case M.Reset: F.Clear(); break;
             case M.Foe: { int id = r.ReadUInt16(); string t = r.ReadString(); int l = r.ReadByte(); var p = r.V(); float y = r.F(9); int s = r.ReadInt16(); F.Welcome(id, t, l, p, y, s, r.ReadBoolean()); break; }
             case M.Gone: { var e = FoeOf(r); if (e is { alive: true }) F.Remove(e); break; }
-            case M.Act: { var e = FoeOf(r); string a = r.ReadString(); e?.model.Play(a, r.F(99)); break; }
+            case M.Act: { var e = FoeOf(r); string a = r.ReadString(); if (e == null) break; e.ram = null; e.model.Play(a, r.F(99), Late(r)); break; }
             case M.Killed: { var e = FoeOf(r); bool silent = r.ReadBoolean(); if (e == null) break; e.xp = r.ReadInt32(); e.gold = r.ReadInt32(); e.drops = r.ReadByte(); F.Die(e, silent); break; }
             case M.Spike: { var p = r.V(); float h = r.F(99); F.Spike(p, h, r.ReadString()); break; }
             case M.Spill: { var e = FoeOf(r); var p = r.V(); if (e != null) F.Spill(e, p, r.F(9)); break; }
-            case M.Wave: { var e = FoeOf(r); var p = r.V(); if (e != null) { float max = r.F(200); F.Wave(e, p, max, 0, r.F(99)); } break; }
-            case M.Blow: { float raw = r.F(); var e = FoeOf(r); var d = r.V(); bool heavy = r.ReadBoolean(); float knock = r.F(99); bool un = r.ReadBoolean(); float root = r.F(9); bool sure = r.ReadBoolean(); string status = r.ReadString(); if (sure) P.Expect(); rec = true; var how = P.TakeDamage(raw, e, d, heavy, knock, un, root, status == "" ? null : status); rec = false; if (how == "parried" && !sure && e != null) { New(M.Parried).Write((ushort)e.id); Send(); } break; }
+            case M.Wave: { var e = FoeOf(r); var p = r.V(); if (e != null) { float max = r.F(200), mult = r.F(99); F.Wave(e, p, max, mult, r.F(99)); } break; }
+            case M.Judge:
+                {
+                    var e = FoeOf(r); var v = new Foes.Verdict { e = e, id = r.ReadInt32(), delay = r.F(99), shape = Shapes[r.ReadByte() % Shapes.Length], pos = r.V(), radius = r.F(200), angle = r.F(9), length = r.F(200), yaw = r.F(1e4f), mult = r.F(99), knock = r.F(99), root = r.F(9), heavy = r.ReadBoolean(), status = r.ReadString() }; if (v.status == "") v.status = null;
+                    int n = r.ReadByte(); if (n > 0) { v.safe = new List<Vector3>(); while (n-- > 0) v.safe.Add(r.V()); } float late = Late(r); if (v.delay > 0) v.delay = Mathf.Max(.01f, v.delay - Mathf.Min(late, v.delay * .8f)); if (e != null) F.Judged(v); break;
+                }
+            case M.Spare: F.Spared(r.ReadInt32()); break;
+            case M.Arm: { int id = r.ReadInt32(); var e = FoeOf(r); float mult = r.F(99), R = r.F(9), knock = r.F(99); string status = r.ReadString(); if (ghosts.TryGetValue(id, out var g)) { g.e = e; g.mult = mult; g.r = R; g.knock = knock; g.status = status == "" ? null : status; } break; }
+            case M.Rush: { var e = FoeOf(r); if (e != null) e.ram = (r.F(99), r.F(99), r.ReadBoolean(), r.F(99)); break; }
             case M.Errand: Game.world.quest.Catch(r.ReadInt64(), r.ReadByte(), r.ReadBoolean()); break;
             case M.Rock: Game.arena.Break(r.ReadByte()); break;
             case M.Scene: { int k = r.ReadByte(); var e = FoeOf(r); var h = FoeOf(r); Game.I.Watch(k, e, h, r.ReadByte(), Mathf.Min(r.ReadByte(), 3)); break; }
@@ -92,15 +102,14 @@ public static partial class Net
             case M.Lay: { int i = r.ReadUInt16(); var p = r.V(); var it = Game.rpg.Parse(r.ReadString()); if (it != null) Game.world.Put(i, it, p); break; }
             case M.Gift: { string name = Of(r.ReadByte())?.name ?? "A friend"; var it = Game.rpg.Parse(r.ReadString()); if (it != null) Receive(name, it); break; }
             // the host decides what these do
-            case M.Hit: { var e = FoeOf(r); float a = Mathf.Clamp(r.F(1e7f), 0, 1e6f), poise = r.F(9999); var o = new Blow { knock = r.F(99), dir = r.V() }; bool bl = r.ReadBoolean(); if (e == null) break; rec = true; e.model.Flash(); F.Take(e, a, poise, o, bl); break; }
+            case M.Hit: { var e = FoeOf(r); float a = Mathf.Clamp(r.F(1e7f), 0, 1e6f), poise = r.F(9999); var o = new Blow { knock = r.F(99), dir = r.V() }; bool bl = r.ReadBoolean(); if (e == null) break; rec = true; e.model.Flash(); e.model.motion.Jolt(o.dir, .8f); F.Take(e, a, poise, o, bl); break; }
             case M.Status: { var e = FoeOf(r); bool fire = r.ReadBoolean(); float a = Mathf.Clamp(r.F(1e7f), 0, 1e6f); rec = true; if (e != null) F.Status(e, fire, a, r.ReadBoolean()); break; }
             case M.Claim: { int k = r.ReadByte(), i = r.ReadUInt16(); Game.world.Grant(k, i, who, Mathf.Clamp(r.ReadByte(), 1, 60)); break; }
             case M.Drop: { var p = r.V(); var it = Game.rpg.Parse(r.ReadString()); if (it != null) Game.world.Lay(it, p); break; }
             case M.Give: { byte to = r.ReadByte(); var it = Game.rpg.Parse(r.ReadString()); if (it == null) break; if (to == 0) Receive(from.name, it); else if (Of(to) is { ready: true } x) Gift(x, who, it); else Game.world.Lay(it, from.hero?.pos ?? P.pos); break; }
             case M.Vote: Count(who); break;
             case M.Finish: { rec = true; if (F.boss != null) Game.I.Finished(F.boss, r.ReadBoolean(), who); break; }
-            case M.Parried: { var e = FoeOf(r); rec = true; if (e != null) F.Parried(e); break; }
-            case M.Execute: { var e = FoeOf(r); if (e != null) Game.I.Fatality(e, who); break; }
+            case M.Struck: { int k = r.ReadByte(), id = r.ReadInt32(), how = r.ReadByte(); if (from.hero == null || how >= Ends.Length) break; rec = true; F.Heard(k, id, Ends[how], from.hero); break; }
             default: throw new InvalidDataException();
         }
         rec = was;
@@ -128,44 +137,58 @@ public static partial class Net
     static Peer Of(byte id) => peers.Find(p => p.id == id && p.joined);
 
     // ---------------------------------------------------------------- what others should see and hear
-    class Ghost { public Fx.Shot fx; public Vector3 from, to, at; public float k = 1; public void Update(float dt) { if (k >= 1) return; k = Mathf.Min(1, k + dt / (Beat * 1.3f)); at = Vector3.Lerp(from, to, k); fx.MoveTo(at); } }
+    class Ghost
+    {
+        public Fx.Shot fx; public Vector3 from, to, at; public float k = 1, mult, r, knock; public Foe e; public string status; // e: whoever shot it, while it can hurt
+        public void Update(int id, float dt) { if (k >= 1) return; k = Mathf.Min(1, k + dt / Glide); var was = at; at = Vector3.Lerp(from, to, k); fx.MoveTo(at); Touch(id, was, at); }
+        public void Touch(int id, Vector3 a, Vector3 b) { if (e == null || !Client) return; var how = Game.foes.Graze(e, a, b, mult, r, knock, status); if (how == null) return; e = null; if (how != "dodged") Struck(1, id, how); }
+    }
     static readonly Dictionary<int, Ghost> ghosts = new(); static readonly Dictionary<int, Fx.Warning> warns = new(); static readonly Dictionary<int, Fx.Shot> mine = new(); static int NewId() => Me << 24 | ++ids & 0xffffff;
     static void Maybe(Color? c) { w.Write(c != null); if (c is { } x) w.Put(x); }
     public static void Burst(string k, Vector3 p, Color? c, float scale, Vector3 along, float count) { if (!Party) return; New(M.Burst).Write(k); w.Put(p); Maybe(c); w.Write(scale); w.Put(along); w.Write(count); Send(); }
     public static void Sound(string k, float v, Vector3? p, float rate) { if (!Party || p == null && (k.StartsWith("ui") || k.StartsWith("loot") || k is "gold" or "levelup" or "skill_learn")) return; New(M.Sound).Write(k); w.Write(v); w.Put(p ?? Game.player.pos); w.Write(rate); Send(); }
-    public static int Warn(int k, Vector3 p, float R, float sec, Color c, float length, float angle, float yaw) { if (!Party) return 0; int id = NewId(); New(M.Warn).Write(id); w.Write((byte)k); w.Put(p); w.Write(R); w.Write(sec); w.Put(c); w.Write(length); w.Write(angle); w.Write(yaw); Send(); return id; }
+    public static int Warn(int k, Vector3 p, float R, float sec, Color c, float length, float angle, float yaw) { if (!Party) return 0; int id = NewId(); New(M.Warn).Write(id); w.Write((byte)k); w.Put(p); w.Write(R); w.Write(sec); w.Put(c); w.Write(length); w.Write(angle); w.Write(yaw); w.Write(Game.clock); Send(); return id; }
     public static void WarnOff(int id) { New(M.WarnOff).Write(id); Send(); }
     public static int Shot(Fx.Shot s, string k, Vector3 p, Color? c, float scale) { if (!Party) return 0; int id = NewId(); mine[id] = s; New(M.Shot).Write(id); w.Write(k); w.Put(p); Maybe(c); w.Write(scale); Send(); return id; }
-    public static void ShotEnd(int id) { if (!mine.Remove(id)) return; New(M.ShotEnd).Write(id); Send(); }
+    public static void ShotEnd(int id) { if (!mine.Remove(id, out var x)) return; New(M.ShotEnd).Write(id); w.Put(x.go.transform.position); Send(); }
     public static void Shake(float a, float sec) { if (!Host || !Party || !Game.foes.busy) return; New(M.Shake).Write(a); w.Write(sec); w.Put(Game.foes.at); Send(); }
     public static void Text(Vector3 p, string t, Color c) { if (!Party || !Game.foes.busy) return; New(M.Text).Put(p); w.Write(t); w.Put(c); Send(); }
     public static void Bolt(Vector3 a, Vector3 b) { if (!Party) return; New(M.Bolt).Put(a); w.Put(b); Send(); }
     public static void Move(string k, float dur) { if (!Party) return; New(M.Move).Write(k); w.Write(dur); Send(); }
     static (int tier, string kind, string element, int armor, string skin)? looks; public static void Look(int tier, string k, string element, int armor, string skin) { looks = (tier, k, element, armor, skin); if (Party) Dress(); }
     static void Dress(Peer to = null) { if (looks is not { } l) return; New(M.Look).Write((byte)l.tier); w.Write(l.kind); w.Write(l.element ?? ""); w.Write((byte)l.armor); w.Write(l.skin); Send(to); }
+    /** This friend is helped up. */
+    public static void Raise(byte id) { New(M.Raise).Write(id); Send(); }
     public static void Quest(int i) { if (!Party) return; New(M.Quest).Write((byte)i); Send(); }
 
     // host only
     public static void Foe(Foe e, Peer to = null) { if (!Host || !Party) return; New(M.Foe).Write((ushort)e.id); w.Write(e.type); w.Write((byte)e.level); w.Put(e.pos); w.Write(e.yaw); w.Write((short)e.spawn); w.Write(e.summoned); Send(to); }
     static bool About(Foe e, M m) { if (!Host || !Party) return false; New(m).Write((ushort)e.id); return true; }
     public static void Gone(Foe e) { if (About(e, M.Gone)) Send(); }
-    public static void Act(Foe e, string a, float d) { if (!About(e, M.Act)) return; w.Write(a); w.Write(d); Send(); }
+    public static void Act(Foe e, string a, float d) { if (!About(e, M.Act)) return; w.Write(a); w.Write(d); w.Write(Game.clock); Send(); }
     public static void Killed(Foe e, bool silent) { if (!About(e, M.Killed)) return; w.Write(silent); w.Write(e.xp); w.Write(e.gold); w.Write((byte)e.drops); Send(); }
     public static void Spill(Foe e, Vector3 p, float r) { if (!About(e, M.Spill)) return; w.Put(p); w.Write(r); Send(); }
-    public static void Wave(Foe e, Vector3 p, float max, float speed) { if (!About(e, M.Wave)) return; w.Put(p); w.Write(max); w.Write(speed); Send(); }
+    public static void Wave(Foe e, Vector3 p, float max, float mult, float speed) { if (!About(e, M.Wave)) return; w.Put(p); w.Write(max); w.Write(mult); w.Write(speed); Send(); }
     public static void Spike(Vector3 p, float h, string fx) { if (!Host || !Party) return; New(M.Spike).Put(p); w.Write(h); w.Write(fx); Send(); }
     public static void Rock(int i) { if (!Host || !Party) return; New(M.Rock).Write((byte)i); Send(); }
-    public static void Blow(Peer to, float raw, Foe e, Vector3 d, bool heavy, float knock, bool un, float root, bool sure, string status) { New(M.Blow).Write(raw); w.Write((ushort)(e?.id ?? 0)); w.Put(d); w.Write(heavy); w.Write(knock); w.Write(un); w.Write(root); w.Write(sure); w.Write(status ?? ""); Send(to); }
+    public static void Judge(Foes.Verdict v, Friend spare) { if (!About(v.e, M.Judge)) return; w.Write(v.id); w.Write(v.delay); w.Write((byte)Array.IndexOf(Shapes, v.shape)); w.Put(v.pos); foreach (float f in new[] { v.radius, v.angle, v.length, v.yaw, v.mult, v.knock, v.root }) w.Write(f); w.Write(v.heavy); w.Write(v.status ?? ""); w.Write((byte)(v.safe?.Count ?? 0)); if (v.safe != null) foreach (var p in v.safe) w.Put(p); w.Write(Game.clock); Send(null, spare?.peer); }
+    /** A warned blow does not come after all. */
+    public static void Spare(int id) { if (!Host || !Party) return; New(M.Spare).Write(id); Send(); }
+    /** From now on this projectile hurts whoever it meets; without an enemy it no longer does. */
+    public static void Arm(int id, Foe e, float mult = 0, float r = 0, float knock = 0, string status = null) { if (!Host || !Party || id == 0) return; New(M.Arm).Write(id); w.Write((ushort)(e?.id ?? 0)); w.Write(mult); w.Write(r); w.Write(knock); w.Write(status ?? ""); Send(); }
+    /** This enemy runs down whoever stands in its way. */
+    public static void Rush(Foe e, float half, float mult, bool heavy, float knock) { if (!About(e, M.Rush)) return; w.Write(half); w.Write(mult); w.Write(heavy); w.Write(knock); Send(); }
     // guests only
     public static void Hit(Foe e, float amount, float poise, Blow o, bool blocked) { New(M.Hit).Write((ushort)e.id); w.Write(amount); w.Write(poise); w.Write(o.knock); w.Put(o.dir); w.Write(blocked); Send(); }
     public static void Status(Foe e, bool fire, float amount, bool fin) { New(M.Status).Write((ushort)e.id); w.Write(fire); w.Write(amount); w.Write(fin); Send(); }
-    public static void Execute(Foe e) { New(M.Execute).Write((ushort)e.id); Send(); }
+    /** What came of a blow against this machine's hero, see Foes.Heard. */
+    public static void Struck(int kind, int id, string how) { New(M.Struck).Write((byte)kind); w.Write(id); w.Write((byte)Array.IndexOf(Ends, how)); Send(); }
     public static void Finish(bool hit) { New(M.Finish).Write(hit); Send(); }
 
     // ---------------------------------------------------------------- where everything is, twenty times a second; a lost packet does not matter
-    static readonly string[] States = { "idle", "spawning", "notice", "chase", "circle", "attack", "recover", "stagger", "return", "dormant", "intro", "fight", "phase", "downed", "dead", "dazed", "doomed" };
+    static readonly string[] Ends = { "hit", "parried", "blocked" }, Shapes = { "circle", "cone", "line", "arc", "ball" }; static readonly string[] States = { "idle", "spawning", "notice", "chase", "circle", "attack", "recover", "stagger", "return", "dormant", "intro", "fight", "phase", "downed", "dead", "doomed" };
     static readonly MemoryStream snap = new(); static readonly BinaryWriter s = new(snap); static void Open() { snap.SetLength(0); s.Write(epoch); s.Write(Game.clock); }
-    static void Out(bool last = false) { if (!last && snap.Length < Packet - 90) return; s.Flush(); foreach (var p in peers) if (p.wired && p.ready) Raw(p, NetworkPipeline.Null, snap.GetBuffer(), (int)snap.Length); if (!last) Open(); }
+    static void Out(bool last = false) { if (!last && snap.Length < Packet - 90) return; s.Flush(); foreach (var p in peers) if (p.wired && p.ready) Raw(p, loose, snap.GetBuffer(), (int)snap.Length); if (!last) Open(); }
     static void Snapshot()
     {
         Open(); s.Write((byte)'h'); s.Write(Me); Game.player.Write(s); if (Host) foreach (var p in peers) if (p.hero != null) { Out(); s.Write((byte)'h'); s.Write(p.id); p.hero.Write(s); }
@@ -204,25 +227,21 @@ public class Friend : IHero
 {
     public struct State { public Vector3 pos, vel; public float yaw, phase, hp, max; public int flags; }
     public readonly Net.Peer peer; readonly HeroModel model = new(); Prop shell; State now; bool acted; public HeroModel Model => model; public string Kind { get; private set; } = "sword"; public Color Tint { get; private set; } = U.Hex(0x3fe0d0); Vector3 from; float k = 1, yaw, moveT = 9, moveDur = 1; bool swing; Fx.Trail trail; public Vector3 pos { get; private set; }
-    bool Is(int f) => (now.flags & f) != 0; public Vector3 vel => now.vel; public bool alive => Is(1); public bool onGround => Is(2); public bool Climbing => Is(4); public float Health => now.max > 0 ? now.hp / now.max : 0; bool Safe => Is(32); bool Parry => Is(64);
+    bool Is(int f) => (now.flags & f) != 0; public Vector3 vel => now.vel; public bool alive => Is(1); public bool onGround => Is(2); public bool Climbing => Is(4); public bool Down => Is(32); public bool Helping => Is(64); public float Left => now.hp; public float Health => now.max > 0 ? now.hp / now.max : 0; // Left: seconds, while they are down
     public Friend(Net.Peer p, Vector3 at) { peer = p; pos = from = at; model.SetWeapon(0, "sword", null); model.SetArmor(0); trail = new Fx.Trail(model.weaponBase, model.weaponTip, U.Hex(0x3fe0d0), .18f); model.Show(true); }
     public static State Read(BinaryReader r) { float F() { float f = r.ReadSingle(); if (float.IsNaN(f) || Mathf.Abs(f) > 1e6f) throw new InvalidDataException(); return f; } return new State { pos = new(F(), F(), F()), vel = new(F(), F(), F()), yaw = F(), phase = F(), hp = F(), max = F(), flags = r.ReadUInt16() }; }
     public static void Write(BinaryWriter w, State s) { foreach (float f in new[] { s.pos.x, s.pos.y, s.pos.z, s.vel.x, s.vel.y, s.vel.z, s.yaw, s.phase, s.hp, s.max }) w.Write(f); w.Write((ushort)s.flags); }
     public void Write(BinaryWriter w) => Write(w, now);
     public void Set(State s) { bool back = !alive && (s.flags & 1) != 0; now = s; from = (s.pos - pos).sqrMagnitude > 16 ? s.pos : pos; k = 0; if (back) { model.Stop(); model.Dissolve(0); model.ResetCape(); } }
-    public void Move(string name, float dur) { model.Play(name, dur); moveT = 0; moveDur = Mathf.Max(.05f, dur); swing = name.StartsWith("attack") || name == "heavy"; }
+    public void Move(string name, float dur) { model.Play(name, dur); if (name == "hit") model.motion.Jolt(-U.Dir(yaw), 1); moveT = 0; moveDur = Mathf.Max(.05f, dur); swing = name.StartsWith("attack") || name == "heavy"; }
     public void Look(BinaryReader r) { int tier = Mathf.Clamp(r.ReadByte(), 0, 4); string kind = r.ReadString(), el = r.ReadString(); int armor = Mathf.Clamp(r.ReadByte(), 0, 4); string skin = r.ReadString(); if (!Rpg.Weapons.ContainsKey(kind)) return; if (!Rpg.Elements.ContainsKey(el)) el = null; model.SetWeapon(tier, kind, el); model.SetArmor(armor); model.SetSkin(skin); Kind = kind; trail.SetColor(Tint = el != null ? Rpg.Elements[el].color : Array.Find(Rpg.Skins, s => s.id == skin)?.color ?? U.Hex(0x3fe0d0)); }
     /** While a scene moves this hero, what their machine says about the place does not count. */
     public void Puppet(float dt, Vector3 at, float y) { acted = true; pos = at; yaw = y; trail.Stop(); model.root.SetPositionAndRotation(at, Quaternion.Euler(0, y * Mathf.Rad2Deg, 0)); model.grounded = true; model.vy = 0; model.climbing = model.blocking = model.sprinting = false; model.Show(true); model.Locomotion(0); model.Update(dt); }
     public void Release() { acted = false; pos = from = now.pos; k = 1; }
     public void Update(float dt)
     {
-        if (acted) return; k = Mathf.Min(1, k + dt / .065f); pos = Vector3.Lerp(from, now.pos, k); yaw = U.DampAngle(yaw, now.yaw, 18, dt); model.root.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0)); model.Show((pos - Game.player.pos).sqrMagnitude < 150 * 150); moveT += dt; float q = moveT / moveDur; if (swing && q > .24f && q < .8f && alive) trail.Start(); else trail.Stop();
-        model.grounded = onGround || !alive; model.vy = now.vel.y; model.climbing = Climbing; model.climbPhase = now.phase; model.blocking = Is(8); model.sprinting = Is(16); float v = alive && onGround && !Climbing ? now.vel.Y(0).magnitude : 0; model.Locomotion(v, v > .3f ? U.Wrap(U.Yaw(now.vel) - yaw) : 0); model.Update(dt); int h = now.flags >> 7; if (h is < 1 or > 3 || !alive) shell?.Hide(); else { shell ??= new Prop("cocoon", 0, 0); shell.Look(Player.Holds[h - 1]); shell.on = true; shell.pos = pos; shell.yaw = yaw; shell.Draw(dt); }
-    }
-    public string TakeDamage(float raw, Foe e, Vector3 dir, bool heavy, float knock, bool unblockable, float root, string status = null)
-    {
-        if (!alive || Safe) return "dodged"; var d = dir.Y(0).normalized; bool front = -Vector3.Dot(d, U.Dir(now.yaw)) > .1f && !unblockable, parry = front && Parry; Net.Blow(peer, raw, e, dir, heavy, knock, unblockable, root, parry, status); return parry ? "parried" : front && Is(8) ? "blocked" : "hit";
+        if (acted) return; k = Mathf.Min(1, k + dt / Net.Glide); pos = Vector3.Lerp(from, now.pos, k); yaw = U.DampAngle(yaw, now.yaw, 18, dt); model.root.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0)); model.Show((pos - Game.player.pos).sqrMagnitude < 150 * 150); moveT += dt; float q = moveT / moveDur; if (swing && q > .24f && q < .8f && alive) trail.Start(); else trail.Stop();
+        model.grounded = onGround || !alive; model.vy = now.vel.y; model.climbing = Climbing; model.climbPhase = now.phase; model.blocking = Is(8); model.sprinting = Is(16); float v = alive && onGround && !Climbing ? now.vel.Y(0).magnitude : 0; model.Locomotion(v, v > .3f ? U.Wrap(U.Yaw(now.vel) - yaw) : 0); model.Update(dt); int h = now.flags >> 7 & 3; if (h < 1 || !alive) shell?.Hide(); else { shell ??= new Prop("cocoon", 0, 0); shell.Look(Player.Holds[h - 1]); shell.on = true; shell.pos = pos; shell.yaw = yaw; shell.Draw(dt); }
     }
     public void Destroy() { shell?.Destroy(); trail.Destroy(); UnityEngine.Object.Destroy(model.root.gameObject); model.Show(false); }
 }

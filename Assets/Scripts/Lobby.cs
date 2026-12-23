@@ -5,7 +5,7 @@ public static partial class Net
 {
     const int Port = 7777, Call = 7776; static int port, key; static uint home, street; public static string code = "", status = ""; public static bool busy; public static int rev; static readonly List<NetworkEndpoint> doors = new(); static int wanted; static Task<uint> router; static Action close;
     /** Only this machine can connect: used by the checks, so no firewall or router is touched. */
-    public static bool alone; static void Say(string s) { status = s; rev++; }
+    public static bool alone; /** Milliseconds every packet waits, for the checks: as if the friends lived far away. */ public static int lag; static NetworkPipeline loose; static void Say(string s) { status = s; rev++; }
     public static string Name { get => PlayerPrefs.GetString("name", "Traveller"); set { PlayerPrefs.SetString("name", Clean(value)); PlayerPrefs.Save(); } }
     static string Clean(string s) { s = new string((s ?? "").Where(c => !char.IsControl(c) && c is not ('<' or '>')).Take(16).ToArray()).Trim(); return s == "" ? "Traveller" : s; }
 
@@ -28,7 +28,7 @@ public static partial class Net
     static uint Num(IPAddress a) { var b = a.GetAddressBytes(); return (uint)(b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]); } static string Dots(uint ip) => string.Join(".", Bytes(ip));
 
     // ---------------------------------------------------------------- opening, joining, leaving
-    static void Start() { var set = new NetworkSettings(); set.WithNetworkConfigParameters(connectTimeoutMS: 500, maxConnectAttempts: 7, disconnectTimeoutMS: 30000); set.WithReliableStageParameters(windowSize: 64); net = NetworkDriver.Create(set); sure = net.CreatePipeline(typeof(ReliableSequencedPipelineStage)); }
+    static void Start() { var set = new NetworkSettings(); set.WithNetworkConfigParameters(connectTimeoutMS: 500, maxConnectAttempts: 7, disconnectTimeoutMS: 30000); set.WithReliableStageParameters(windowSize: 64); if (lag > 0) set.WithSimulatorStageParameters(400, packetDelayMs: lag, packetJitterMs: lag / 5, packetDropPercentage: 1); net = NetworkDriver.Create(set); sure = lag > 0 ? net.CreatePipeline(typeof(ReliableSequencedPipelineStage), typeof(SimulatorPipelineStage)) : net.CreatePipeline(typeof(ReliableSequencedPipelineStage)); loose = lag > 0 ? net.CreatePipeline(typeof(SimulatorPipelineStage)) : default; }
     public static bool Create()
     {
         Leave(); Start(); bool ok = false; for (port = Port; port < Port + 10 && !ok; port++) ok = net.Bind((alone ? NetworkEndpoint.LoopbackIpv4 : NetworkEndpoint.AnyIpv4).WithPort((ushort)port)) == 0; port--; if (!ok || net.Listen() != 0) { Leave(); Say("The lobby could not be opened. Is another one running?"); return false; }

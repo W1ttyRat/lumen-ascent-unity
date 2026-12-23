@@ -38,7 +38,7 @@ public partial class Foes
             {
                 if (at.t < 1 || at.t > 3.4f) { Halt(e, dt); return; } Advance(e, dt, 1.5f); float l = ToHero(e, out var n); if (Up) e.yaw = U.Wrap(e.yaw + Mathf.Clamp(U.Wrap(U.Yaw(n) - e.yaw), -.85f * dt, .85f * dt));
                 if ((at.w -= dt) <= 0) { at.w = .05f; var m = Ahead(e, e.radius + .4f).Up(e.height * .66f); l = Mathf.Clamp(l - e.radius - .4f, 2, 7); float y = P.pos.y + .8f - m.y; foreach (float o in new[] { -.26f, 0, .26f }) Fx.Burst("frostbreath", m, null, 1, (U.Dir(e.yaw + o) * l).Y(y), 8); if (++at.n % 5 == 0) { var s = e.pos + U.Dir(e.yaw + Rnd(-.36f, .36f)) * Rnd(3, 9); Spike(s.Y(Gy(s.x, s.z, e.pos.y + 1)), Rnd(.5f, .9f), "ice"); } }
-                if ((hit -= dt) > 0) return; foreach (var h in Game.heroes) { P = h; if (Up && InArc(e, 9.5f, 48 * Deg)) { hit = .45f; Hurt(e, .32f, default, false, 1.5f, true); } } Pick(e);
+                if ((hit -= dt) > 0) return; hit = .45f; Judge(new Zone { e = e, pos = e.pos, shape = "arc", radius = 9.5f, angle = 48 * Deg, mult = .32f, heavy = false, knock = 1.5f, remote = true });
             }, (1, _ => { Anim(e, "roar", 2.6f); Snd("ice_cast", e.pos); }), (2.2f, _ => Snd("ice_cast", e.pos))); a.turn = false; a.tele = Fx.Cone(e.pos, e.yaw, 9.5f, 48 * Deg, 1, e.def.tele); } },
     };
 

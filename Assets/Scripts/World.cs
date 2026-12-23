@@ -63,6 +63,14 @@ public class World
 
     void Take(Pick l) { var r = Game.rpg; float k = Random.value; var it = k < .12f ? r.Roll(r.level, "chest", true) : null; if (it != null) r.Add(it); else if (k > .65f || !r.AddPotion()) r.AddGold(15 + Random.Range(0, 21) + r.level * 5); else Game.ui.Toast("A potion", "good"); Fx.Burst("pickup", l.pos.Up(.3f), Gold); Game.sound.Play("pickup", 1, l.pos); }
 
+    float help;
+    /** Holding the key next to a friend who is down brings them back to their feet. */
+    bool Help(float dt)
+    {
+        var p = Game.player; Friend low = null; foreach (var h in Game.heroes) if (h is Friend { Down: true } f && Vector3.Distance(f.pos, p.pos) < 2.4f) low = f; if (low == null) { help = 0; p.Kneel(false); return false; }
+        if (!Game.input.Down("interact") || p.Busy && !p.Helping) { p.Kneel(false); help = Mathf.Max(0, help - dt * .5f); Game.ui.Prompt($"Hold to help {low.peer.name} up, {Mathf.CeilToInt(low.Left)} s left"); return true; } // a blow interrupts, but most of the work is kept
+        if (!p.Helping) p.Kneel(true); p.helping = true; if ((int)(help / .5f) != (int)((help + dt) / .5f)) Fx.Burst("heal", low.pos, null, .6f); help += dt; Game.ui.Prompt($"Helping {low.peer.name} up, {Mathf.Min(99, (int)(help / Player.HelpTime * 100))}%"); if (help < Player.HelpTime) return true; help = 0; p.Kneel(false); Net.Raise(low.peer.id); return true;
+    }
     public void Update(float dt)
     {
         var p = Game.player.pos; var r = Game.rpg; Chest best = null; float bd = 2.4f; foreach (var c in chests)
@@ -74,7 +82,7 @@ public class World
         for (int i = 0; i < loot.Count; i++) { var l = loot[i]; if (l.taken) continue; Shine(l); if (Near(l.pos, 1.4f)) Want(2, i, ref l.asked); }
         Pick lying = null; float ld = 1.9f; foreach (var l in dropped) { Shine(l); float d = Vector3.Distance(l.pos, p); if (d < ld) { ld = d; lying = l; } }
         for (int i = active + 1; i < beacons.Count; i++) { var c = level.checkpoints[i]; if (!Near(c.pos, c.radius > 0 ? c.radius : 3)) continue; if (active >= 0) beacons[active].Light(false); active = i; beacons[i].Light(true); Game.sound.Play("checkpoint"); Game.ui.Toast("Checkpoint reached", "good"); Game.player.respawn = c.pos; Game.player.respawnYaw = Game.player.yaw; Game.player.Restore(); r.Save(); break; }
-        var task = quest.Update(dt); bool use = Game.input.Pressed("interact"), trade = best == null && lying == null && task.text == null && Near(level.merchant.pos, 2.8f); var down = Game.foes.Finishable; if (down != null) { Game.ui.Prompt("Execute"); if (use) Game.I.StartFinish(down); return; } var low = Game.foes.Beaten; if (low != null) { Game.ui.Prompt("Finish it"); if (use) Game.I.StartFatality(low); return; }
+        if (Help(dt)) return; var task = quest.Update(dt); bool use = Game.input.Pressed("interact"), trade = best == null && lying == null && task.text == null && Near(level.merchant.pos, 2.8f); var down = Game.foes.Finishable; if (down != null) { Game.ui.Prompt("Execute"); if (use) Game.I.StartFinish(down); return; }
         Game.ui.Prompt(best != null ? "Open chest" : lying != null ? "Pick up " + lying.item.name : task.text ?? (trade ? "Trade with the merchant" : null)); if (!use) return; if (best != null) Want(0, chests.IndexOf(best), ref best.asked); else if (lying != null) { if (r.pack.Count >= Rpg.MaxPack) Game.ui.Toast("Your pack is full", "warn"); else Want(3, lying.id, ref lying.asked); } else if (task.text != null) task.run(); else if (trade) Game.I.Panel("merchant");
     }
 }

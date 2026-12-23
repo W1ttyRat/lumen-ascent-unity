@@ -14,6 +14,8 @@ using System; using UnityEngine;
     public Nest[] nests; public int world = 1; public string music = "forest"; public Mover[] movers; public Task task; [HideInInspector] public float[] hazards; public string summit = "the summit";
     public string title, subtitle; public int size = 233; public float extent = 260; [HideInInspector] public float[] heights; public Solid[] solids; public Climb[] climbs; public Spawn[] spawns; public Spot start, merchant; public Spot[] chests, checkpoints; public Vector3[] potions, loot, path, petals, rocks; public float[] rockYaws; public Vector4 bounds; public float killY;
     public Vector3 bossPos, bossTrigger, arena, hermit, hermitNear; public int bossLevel; public float triggerRadius, arenaRadius; public string bossType;
+    /** A place inside the arena, on the side the way up comes in. */
+    public Vector3 Gate => Vector3.MoveTowards(arena, bossTrigger.Y(arena.y), arenaRadius * .6f);
     /** Ground height, on the same triangles the terrain mesh uses. The grid was laid out before the mirror, so x runs backwards. */
     public float HeightAt(float x, float z)
     {

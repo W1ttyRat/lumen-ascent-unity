@@ -15,8 +15,8 @@ public class Run { public float time; public int kills, xp, gold; public bool do
     public LevelData levelData; public Stage stage;
     public static Game I; public static LevelData level; public static Phys phys; public static Player player; public static Foes foes; public static Rpg rpg; public static World world; public static Arena arena; public static Ui ui; public static Sound sound; public static Camera cam; public static Controls input; public static Settings settings; public static Cinema cinema;
     public static string state = "menu"; public static float time, clock; public readonly Run run = new(); public static bool manual; static bool again; public static readonly System.Collections.Generic.List<IHero> heroes = new(); public static readonly string[] Worlds = { "Verdant Hollow", "Frostspire", "Cinder Citadel", "Sunken Necropolis", "Shattered Firmament", "Silken Abyss", "Vermilion Vale", "Gorgon Gardens", "Drowned Athenaeum", "Worldcrown" };
-    /** How much tougher a boss is for a party. */
-    public static float Crowd => heroes.Count;
+    /** How much tougher enemies are for a party: a boss has a whole life for every hero, the others 60% more for each friend. */
+    public static float Crowd(bool boss) => boss ? heroes.Count : 1 + .6f * (heroes.Count - 1);
     /** Does the world go on? With friends it does not wait for menus. */
     public static bool Live => state == "playing" || Net.On && state is "panel" or "paused" or "timing"; bool seenBoss; float deadT, bossDead, objT; string panel; ColorAdjustments look; float exposure;
 
@@ -43,35 +43,41 @@ public class Run { public float time; public int kills, xp, gold; public bool do
     public void Panel(string name) { if (state == "panel" && panel == name) { Resume(); return; } if (state is not ("playing" or "panel")) return; panel = name; state = "panel"; Lock(false); ui.Show(name); }
     public void Respawn() { var c = world.Checkpoint; if (!Net.On) { foes.Respawn(); Fx.Clear(); ui.Boss(null); sound.Music(level.music); } foes.Calm(3); player.Spawn(c?.pos ?? level.start.pos, c != null ? player.respawnYaw : level.start.yaw * Mathf.Deg2Rad); player.Restore(); deadT = 0; state = "paused"; Resume(); }
 
-    public void GearChanged() => player?.Refresh(); public void LevelUp() => player?.LevelUp(); public void PlayerDied() { state = "dead"; deadT = 1.8f; world.quest.Died(); } public void Killed(Foe e) { world.quest.Slain(e.spawn); run.kills++; run.xp += e.xp; run.gold += e.gold; }
+    public void GearChanged() => player?.Refresh(); public void LevelUp() => player?.LevelUp(); public void PlayerDied() { panel = null; state = "dead"; deadT = player.Down ? 0 : 1.8f; world.quest.Died(); if (player.Down) { Lock(true); ui.Show("hud"); } }
+    /** A knocked down hero is back on their feet. */
+    public void Raised() { lone = deadT = 0; if (state != "dead") return; state = "playing"; Lock(true); input.Swallow(); ui.Show("hud"); }
+    /** Knocked down: time runs out unless somebody helps. When the boss is back asleep, the whole party has fallen and this is a death like any other. */
+    void Fallen(float dt)
+    {
+        lone = foes.boss is { alive: true, active: false } ? lone + dt : 0; if (lone > .7f) { lone = 0; player.fallen = false; player.downT = 0; deadT = .6f; return; }
+        if (!player.Down || Helper != null) return; if ((player.downT -= dt) > 0) return; player.downT = 0; Lock(false); ui.Show("death");
+    }
+    float lone; public static Friend Helper => heroes.Find(h => h is Friend { Helping: true } && Vector3.Distance(h.pos, player.pos) < 3) as Friend; public void Killed(Foe e) { world.quest.Slain(e.spawn); run.kills++; run.xp += e.xp; run.gold += e.gold; }
     void Scene(bool on, bool shared = false)
     {
-        if (on) { if (cinema.Active) cinema.Cut(); Cinema.Fresh(shared); panel = null; } state = on ? "cutscene" : player.alive ? "playing" : "dead"; Lock(true); ui.Show(on ? null : "hud"); ui.Bars(on); ui.Skip(0, 0); input.Swallow(); if (state == "dead" && deadT <= 0) { Lock(false); ui.Show("death"); }
+        if (on) { if (cinema.Active) cinema.Cut(); Cinema.Fresh(shared); panel = null; } state = on ? "cutscene" : player.alive ? "playing" : "dead"; Lock(true); ui.Show(on ? null : "hud"); ui.Bars(on); ui.Skip(0, 0); input.Swallow(); if (state == "dead" && deadT <= 0 && !player.Down) { Lock(false); ui.Show("death"); }
     }
     /** Can a scene take the screen? */
     static bool Open => state is "playing" or "panel" or "paused" or "timing" or "dead" or "cutscene";
-    /** A scene the whole party sees: 0 a boss enters, 1 the finishing blow, 2 a bigger boss takes over, 3 the execution of an ordinary enemy. The host starts and ends it, meanwhile the world holds still. */
+    /** A scene the whole party sees: 0 a boss enters, 1 the finishing blow, 2 a bigger boss takes over. The host starts and ends it, meanwhile the world holds still. */
     void Together(int kind, Foe b, Foe h, byte by, int style, Action fn)
     {
         if (Net.Host) Net.Scene(kind, b, h, by, style); Scene(true, Net.On); void End() { if (Net.Host) Net.Cut(); Scene(false); fn(); } var star = by == Net.Me ? null : Net.Hero(by);
-        if (kind == 0) cinema.Entrance(b, End); else if (kind == 1) cinema.Finisher(b, End, style, star); else if (kind == 2) cinema.Handover(b, h, End); else cinema.Fatal(b, End, style, star);
+        if (kind == 0) cinema.Entrance(b, End); else if (kind == 1) cinema.Finisher(b, End, style, star); else cinema.Handover(b, h, End);
     }
     /** The host began a scene. */
     public void Watch(int kind, Foe b, Foe h, byte by, int style)
     {
-        if (!Open || b == null || kind == 2 && h == null) { Net.Vote(); return; } if (kind is 0 or 2) { seenBoss = true; sound.Music(kind == 2 ? null : "boss"); ui.Boss(null); } Together(kind, b, h, by, style, () => { if (kind == 3) return; var now = kind == 2 ? h : b; ui.Boss(now); if (kind == 2) sound.Music("boss"); });
+        if (!Open || b == null || kind == 2 && h == null) { Net.Vote(); return; } if (kind is 0 or 2) { seenBoss = true; sound.Music(kind == 2 ? null : "boss"); ui.Boss(null); } Together(kind, b, h, by, style, () => { var now = kind == 2 ? h : b; ui.Boss(now); if (kind == 2) sound.Music("boss"); });
     }
     /** A finishing blow reached the host: hit or miss, and whose it was. */
     public void Finished(Foe b, bool hit, byte by) { if (b.state != "downed") return; if (!hit || !Open || state == "cutscene") { foes.Settle(b, hit); return; } Together(1, b, null, by, cinema.Style(), () => foes.Rise(b)); }
     /** @returns whether a cutscene shows the boss, so it must not enter by itself */
     public bool BossStarts(Foe b) { sound.Music("boss"); if (seenBoss || !Open) { ui.Boss(b); return false; } seenBoss = true; Together(0, b, null, 0, 0, () => ui.Boss(b)); return true; }
     public void StartFinish(Foe b) { if (state != "playing") return; state = "timing"; ui.Prompt(null); cinema.Timing(b, hit => { if (Net.On) { state = "playing"; input.Swallow(); if (!hit) ui.Banner("Missed", b.name + " gets back up"); if (Net.Client) Net.Finish(hit); else Finished(b, hit, 0); return; } if (!hit) { state = "playing"; input.Swallow(); ui.Banner("Missed", b.name + " gets back up"); foes.Rise(b); return; } Scene(true); cinema.Finisher(b, () => { Scene(false); ui.Boss(b); foes.Rise(b); }); }); }
-    /** Finishing off a beaten enemy: a short scene for the whole party. A guest asks the host for it. */
-    public void StartFatality(Foe e) { if (state != "playing") return; ui.Prompt(null); if (Net.Client) Net.Execute(e); else Fatality(e, 0); }
-    public void Fatality(Foe e, byte by) { if (!e.alive || e.state != "dazed" || state == "cutscene") return; if (!Open) { foes.Execute(e); return; } Together(3, e, null, by, cinema.FatalStyle(), () => { }); }
     /** Something bigger eats the boss and takes its place. */
     public void Heir(Foe b) { var h = foes.Heir(b); void Go() { foes.Succeed(b, h); sound.Music("boss"); ui.Boss(h); } if (!Open) { Fx.Burst("explosion", b.pos.Up(2), null, 5); Fx.Burst("nova", b.pos, h.def.color, 4); Fx.Shake(1, 1.5f); sound.Play("boss_roar", 1, b.pos, .8f); Go(); return; } sound.Music(null); ui.Boss(null); Together(2, b, h, 0, 0, Go); }
-    public void BossDied(Foe b) { ui.Boss(null); sound.Music(null); if (!Open) { bossDead = 4.5f; return; } Scene(true); cinema.Death(b, () => { ui.Bars(false); Complete(); }); }
+    public void BossDied(Foe b) { player.Revive(.5f); ui.Boss(null); sound.Music(null); if (!Open) { bossDead = 4.5f; return; } Scene(true); cinema.Death(b, () => { ui.Bars(false); Complete(); }); }
     void Complete() { run.done = true; deadT = 0; state = "complete"; rpg.Complete(level.world); Lock(false); ui.Summary(run); sound.Play("levelup"); sound.Music(level.music); }
     /** Stays in the world after its boss fell. */
     public void Stay() { if (!player.alive) { Respawn(); return; } state = "paused"; Resume(); }
@@ -82,7 +88,7 @@ public class Run { public float time; public int kills, xp, gold; public bool do
         var s = state; if (s is not ("paused" or "panel" or "loading")) time += dt; if (s is "playing" or "panel" or "paused") { if (input.Pressed("pause")) { if (s == "playing") Pause(); else ui.Back(); } else if (input.Pressed("inventory")) Panel("inventory"); else if (input.Pressed("skills")) Panel("skills"); }
         clock = Net.Client ? Net.Clock : clock + (state is "paused" or "panel" or "loading" && !Net.On ? 0 : dt); if (state is "playing" or "dead" || Net.On && state is not ("menu" or "loading") && !Cut)
         {
-            bool busy = state is not ("playing" or "dead"); if (busy) input.Mute(true); if (Live) run.time += dt; phys.Drive(clock, foes.Bodies(player.body)); rpg.Update(dt); Net.rec = Net.On; if (state != "cutscene") player.Update(dt); Net.rec = false; foes.Update(dt); if (busy) input.Mute(false); if (Live) world.quest.Tick(dt); if (state == "playing") { world.Update(dt); Objective(dt); } if (state is "timing" or "cutscene") cinema.Update(dt); Fx.Update(dt); if (state != "cutscene") player.UpdateCamera(dt);
+            bool busy = state is not ("playing" or "dead"); if (busy) input.Mute(true); if (Live) run.time += dt; phys.Drive(clock, foes.Bodies(player.body)); rpg.Update(dt); Net.rec = Net.On; if (state != "cutscene") player.Update(dt); Net.rec = false; foes.Update(dt); if (busy) input.Mute(false); if (player.fallen) Fallen(dt); if (Live) world.quest.Tick(dt); if (state == "playing") { world.Update(dt); Objective(dt); } if (state is "timing" or "cutscene") cinema.Update(dt); Fx.Update(dt); if (state != "cutscene") player.UpdateCamera(dt);
             if (deadT > 0 && (deadT -= dt) <= 0) { Lock(false); ui.Show("death"); } if (bossDead > 0 && (Live || Net.On && state == "dead") && (bossDead -= dt) <= 0) Complete();
         }
         else if (s is "timing" or "cutscene") { float speed = cinema.Update(dt); Fx.Update(dt * speed); if (state == "timing") player.UpdateCamera(dt); }
@@ -93,7 +99,7 @@ public class Run { public float time; public int kills, xp, gold; public bool do
     /** A scene that stops the world is running. */
     public static bool Cut => state == "cutscene";
     void OnApplicationFocus(bool on) { if (on && !manual && !Application.isEditor) { Cursor.lockState = CursorLockMode.None; Lock(locked); } if (!on && !manual && !Application.isEditor && !Net.On) Pause(); }
-    void Objective(float dt) { if ((objT -= dt) > 0) return; objT = .5f; var b = foes.boss; ui.Objective(world.quest.Text ?? (b is not { alive: true } && !Net.Client || run.done ? "The summit is yours" : b != null && Vector3.Distance(player.pos, b.pos) < 45 ? "Defeat " + b.name : "Climb to " + level.summit)); }
+    void Objective(float dt) { if ((objT -= dt) > 0) return; objT = .5f; var b = foes.boss; int away = foes.Missing; ui.Objective(away > 0 ? $"Waiting for the whole party, {heroes.Count - away} of {heroes.Count} in the arena" : world.quest.Text ?? (b is not { alive: true } && !Net.Client || run.done ? "The summit is yours" : b != null && Vector3.Distance(player.pos, b.pos) < 45 ? "Defeat " + b.name : "Climb to " + level.summit)); }
     /** Where the star on the compass points. */
     public static Vector3 Goal { get { if (world.quest.Target is { } q) return q; var p = level.path; int n = 0; for (int i = 1; i < p.Length; i++) if ((p[i] - player.pos).sqrMagnitude < (p[n] - player.pos).sqrMagnitude) n = i; return n + 2 < p.Length ? p[n + 2] : level.bossPos; } }
 }

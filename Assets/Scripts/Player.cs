@@ -127,24 +127,26 @@ public class Player : IHero
         n = Mathf.Max(0, n); if (shield > 0) { float s = Mathf.Min(shield, n); shield -= s; n -= s; if (Game.rpg.abilities["aegis"].rank > 2 && Valid(from)) Game.foes.Damage(from, .6f, new Blow { kind = "reflect", stagger = .1f }); if (shield <= 0) EndShield(); }
         hp = Mathf.Max(0, hp - n); combatT = 0; if (sound) { Game.sound.Play(blocked ? "block" : "hurt"); Game.sound.Heat(.2f); } Game.ui.HitFrom(from); if (hp <= 0) Die(); else Game.rpg.Hurt();
     }
-    public void Die() { if (!alive) return; alive = false; burnN = poisonN = 0; Unwrap(true); hp = shield = stun = hitStop = 0; shieldUp = false; later.Clear(); Cancel(); climbing = mantling = blocking = sprinting = false; lockOn = null; model.grounded = true; model.vy = 0; model.climbing = model.blocking = model.sprinting = false; model.Play("die", 1.5f); Game.sound.Play("player_death"); Game.I.PlayerDied(); }
+    public void Die() { if (!alive) return; alive = false; burnN = poisonN = 0; Unwrap(true); hp = shield = stun = hitStop = 0; shieldUp = false; later.Clear(); Cancel(); climbing = mantling = blocking = sprinting = false; lockOn = null; model.grounded = true; model.vy = 0; model.climbing = model.blocking = model.sprinting = false; model.Play("die", 1.5f); Game.sound.Play("player_death"); fallen = Game.foes.Fighting(pos); downT = fallen ? Bleed : 0; Game.I.PlayerDied(); }
+    /** In a party's boss fight a hero without life is only knocked down. Friends have this many seconds to help; later the hero has to wait until the boss or the whole party has fallen. */
+    public const float Bleed = 45, HelpTime = 3; public float downT; public bool Down => downT > 0; public bool fallen, helping; public bool Helping => action?.kind == "help"; public bool Busy => action != null || stun > 0 || blocking || Climbing;
+    public void Revive(float part) { if (!fallen) return; fallen = false; downT = 0; alive = true; seenHp = maxHp; hp = Mathf.Round(maxHp * part); stamina = maxStamina; exhausted = false; grace = 2; ClearBuffers(); model.Stop(); model.Play("land", .5f); Fx.Burst("heal", pos); Fx.Burst("nova", pos, color, .8f); Game.sound.Play("heal"); Game.I.Raised(); }
+    public void Kneel(bool on) { if (on) Begin("cast", "help", HelpTime, yaw); else if (action?.kind == "help") Cancel(); }
     /** What came of a blow against the hero: dodged, parried, blocked or hit. */
-    public string TakeDamage(float raw, Foe from, Vector3 dir = default, bool heavy = false, float knock = -1, bool unblockable = false, float root = 0, string status = null)
+    public string TakeDamage(float raw, Foe from, Vector3 dir = default, bool heavy = false, float knock = -1, float root = 0, string status = null)
     {
         if (!alive || !Game.Live || iframes > 0 || grace > 0 || mantling) return "dodged"; var d = dir != default ? dir.Y(0) : from != null ? (pos - from.pos).Y(0) : Vector3.zero; if (d.sqrMagnitude > 1e-6f) d.Normalize();
         bool frontal = d.sqrMagnitude < .5f || -Vector3.Dot(d, U.Dir(yaw)) > .1f, blocked = false; float dmg = Game.rpg.Mitigate(raw, from?.level ?? Game.rpg.level), kb = knock >= 0 ? knock : heavy ? 8 : 3; combatT = 0;
-        if (blocking && frontal && !unblockable)
+        if (blocking && frontal)
         {
             if (parryReady && blockT <= ParryWindow) { iframes = Mathf.Max(iframes, .25f); hitStop = .09f; energy = Mathf.Min(maxEnergy, energy + 12); stamina = Mathf.Min(maxStamina, stamina + 15); exhausted = false; Begin("parry", "parry", .35f, U.Yaw(-d)); attackBuf = 0; var c = (pos - d * .7f).Up(1.25f); Fx.Burst("parry", c, color); Fx.Shake(.15f, .15f); Game.sound.Play("parry"); Game.sound.Heat(.2f); return "parried"; }
             float cost = heavy ? 30 : 14; bool held = stamina >= cost * .5f; Spend(cost); blocked = true; if (held) { dmg *= heavy ? .6f : .4f; kb *= .4f; } else { dmg *= .8f; exhausted = true; } Fx.Burst("spark", (pos - d * .6f).Up(1.2f)); if (!held) Interrupt(.8f); // guard broken
         }
-        body.vel += d * kb; pushT = .18f; iframes = blocked ? .12f : .4f; Lose(dmg, from, blocked); if (!blocked && dmg >= 1) { model.HitFlash(); Game.ui.Pulse("damage", Mathf.Clamp(dmg / maxHp * 3, .25f, 1)); Popup(dmg); Fx.Shake(heavy ? .4f : .16f, .2f); }
+        body.vel += d * kb; pushT = .18f; model.motion.Jolt(d, blocked ? .5f : heavy ? 1.5f : 1); iframes = blocked ? .12f : .4f; Lose(dmg, from, blocked); if (!blocked && dmg >= 1) { model.HitFlash(); Game.ui.Pulse("damage", Mathf.Clamp(dmg / maxHp * 3, .25f, 1)); Popup(dmg); Fx.Shake(heavy ? .4f : .16f, .2f); }
         if (!blocked && alive) Game.rpg.Unleash("frost", pos); if (alive && !blocked) { if (root > 0) rootT = root; if (status != null) Afflict(status); bool armored = action?.kind == "charge" || action?.name == "heavy"; if (heavy || dmg > maxHp * .2f && stunImmune <= 0 && !armored) { climbCd = .4f; Interrupt(heavy ? .55f : .32f); } else if (action == null && !climbing) model.Play("hit", .28f); } return blocked ? "blocked" : "hit";
     }
-    /** The host saw this blow parried. */
-    public void Expect() { if (!blocking) return; parryReady = true; blockT = 0; }
     /** What friends need to show this hero. */
-    public void Write(System.IO.BinaryWriter w) => Friend.Write(w, new Friend.State { pos = pos, vel = body.vel, yaw = yaw, phase = climbPhase, hp = hp, max = maxHp, flags = (alive ? 1 : 0) | (body.onGround || airT < .08f ? 2 : 0) | (climbing ? 4 : 0) | (blocking ? 8 : 0) | (sprinting ? 16 : 0) | (iframes > 0 || grace > 0 || mantling || !Game.Live ? 32 : 0) | (blocking && parryReady && blockT <= ParryWindow ? 64 : 0) | (wrapN > 0 ? (System.Array.IndexOf(Holds, held) + 1) * 128 : 0) });
+    public void Write(System.IO.BinaryWriter w) => Friend.Write(w, new Friend.State { pos = pos, vel = body.vel, yaw = yaw, phase = climbPhase, hp = Down ? downT : hp, max = Down ? Bleed : maxHp, flags = (alive ? 1 : 0) | (body.onGround || airT < .08f ? 2 : 0) | (climbing ? 4 : 0) | (blocking ? 8 : 0) | (sprinting ? 16 : 0) | (Down ? 32 : 0) | (helping ? 64 : 0) | (wrapN > 0 ? (System.Array.IndexOf(Holds, held) + 1) * 128 : 0) });
     /** Sets the hero on fire: 4 to 6 health a second. Touching fire again starts the count over, it never stacks. */
     public void Burn(int seconds) { if (!alive || iframes > 0 || grace > 0 || mantling) return; if (burnN == 0) { burnT = 1; Fx.Burst("fire", pos.Up(.3f), null, .35f, default, 6); } burnN = seconds; }
     void UpdateBurn(float dt) { if (burnN == 0 || (burnT -= dt) > 0) return; burnT += 1; burnN--; int n = Random.Range(4, 7); Popup(n); Game.ui.Pulse("damage", .25f); Fx.Burst("fire", pos.Up(.3f), null, .35f, default, 6); Lose(n, null, false, false); }
@@ -170,12 +172,12 @@ public class Player : IHero
     void UpdatePoison(float dt) { if (poisonN == 0) return; slowT = Mathf.Max(slowT, .1f); if ((poisonT -= dt) > 0) return; poisonT += 1; poisonN--; float n = Mathf.Max(1, Mathf.Round(maxHp * .012f)); Popup(n); Fx.Burst("fire", pos.Up(.8f), U.Hex(0x7dff3a), .3f, default, 5); Lose(n, null, false, false); }
     /** Sticky ground. */
     public void Mire() => slowT = Mathf.Max(slowT, .25f); public void Pull(Vector3 v) => pull += v;
-    void FallRespawn() { if (Game.level.music == "ember" && pos.y > Game.level.killY) { Fx.Burst("explosion", pos, null, .8f); Game.sound.Play("lava_burn"); } Place(respawn, respawnYaw); grace = 1.5f; Game.ui.Pulse("damage", .7f); Lose(maxHp * .25f); }
+    void FallRespawn() { if (Game.level.music == "ember" && pos.y > Game.level.killY) { Fx.Burst("explosion", pos, null, .8f); Game.sound.Play("lava_burn"); } if (Game.foes.Fighting(pos)) Place(Game.level.Gate, U.Yaw(Game.level.arena - Game.level.Gate)); else Place(respawn, respawnYaw); grace = 1.5f; Game.ui.Pulse("damage", .7f); Lose(maxHp * .25f); } // friends cannot leave the ring to help
     public void Regen(float n) { if (alive) hp = Mathf.Min(maxHp, hp + n); }
     public void Heal(float n) { n = Mathf.Min(maxHp - hp, n); if (!alive || n <= 0) return; hp += n; Fx.Burst("heal", Mid); Popup(n, true); Game.ui.Pulse("heal", .6f); if (n >= maxHp * .08f) Game.sound.Play("heal"); }
     /** Life steal: a part of every blow that lands. */
     public void Landed(float amount) { float ls = Game.rpg.st[Stat.Lifesteal]; if (!alive || ls <= 0 || hp >= maxHp) return; float n = Mathf.Min(amount * ls, maxHp * .08f); Regen(n); healAcc += n; if (healAcc >= Mathf.Max(5, maxHp * .04f)) { Popup(healAcc, true); healAcc = 0; } }
-    public void Restore() { seenHp = maxHp; hp = maxHp; energy = maxEnergy; stamina = maxStamina; shield = 0; exhausted = false; foreach (var k in new List<string>(cd.Keys)) cd[k] = 0; waveUsed = 0; alive = true; }
+    public void Restore() { seenHp = maxHp; hp = maxHp; energy = maxEnergy; stamina = maxStamina; shield = 0; exhausted = fallen = false; downT = 0; foreach (var k in new List<string>(cd.Keys)) cd[k] = 0; waveUsed = 0; alive = true; }
     public void LevelUp() { if (!alive) return; seenHp = hp = maxHp; energy = maxEnergy; stamina = maxStamina; exhausted = false; Fx.Burst("levelup", pos); Game.ui.Pulse("levelup", 1); Game.sound.Play("levelup"); if (action == null && !Climbing && body.onGround && !blocking) model.Play("levelup", .9f); }
 
     // ---------------------------------------------------------------- placement
@@ -185,7 +187,7 @@ public class Player : IHero
     void Sync(float dt)
     {
         model.root.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0));
-        if (alive) { model.grounded = body.onGround || airT < .08f; model.vy = body.vel.y; model.climbing = climbing; model.climbPhase = climbPhase; model.blocking = blocking; model.sprinting = sprinting; float sp = Climbing ? 0 : body.vel.Y(0).magnitude; model.Locomotion(body.onGround && !Dodging ? sp : 0, sp > .3f ? U.Wrap(U.Yaw(body.vel) - yaw) : 0); } else model.Locomotion(0); model.Update(dt);
+        if (alive) { model.grounded = body.onGround || airT < .08f; model.vy = body.vel.y; model.climbing = climbing; model.climbPhase = climbPhase; model.blocking = blocking; model.sprinting = sprinting; float sp = Climbing ? 0 : body.vel.Y(0).magnitude; model.Locomotion(body.onGround && !Dodging ? sp : 0, sp > .3f ? U.Wrap(U.Yaw(body.vel) - yaw) : 0); } else model.Locomotion(0); model.motion.look = Valid(lockOn) ? lockOn.Mid : null; model.Update(dt);
     }
     /** Cutscenes: the hero stops and faces p. */
     public void Hold(float dt, Vector3 p) { Cancel(); blocking = sprinting = false; lockOn = null; body.vel.x = body.vel.z = 0; phys.Move(body, dt); yaw = U.DampAngle(yaw, Mathf.Atan2(p.x - pos.x, p.z - pos.z), 8, dt); Sync(dt); model.Show(true); marker.SetActive(false); }
@@ -230,7 +232,7 @@ public class Player : IHero
 
     public void Update(float dt)
     {
-        dt = Mathf.Min(dt, .1f); var inp = Game.input; var mv = inp.move; if (!alive) { body.vel.x = U.Damp(body.vel.x, 0, 6, dt); body.vel.z = U.Damp(body.vel.z, 0, 6, dt); if (dt > 0 && pos.y > Game.level.killY) phys.Move(body, dt); UpdateWaves(dt); Sync(dt); marker.SetActive(false); return; }
+        dt = Mathf.Min(dt, .1f); helping = false; var inp = Game.input; var mv = inp.move; if (!alive) { body.vel.x = U.Damp(body.vel.x, 0, 6, dt); body.vel.z = U.Damp(body.vel.z, 0, 6, dt); if (dt > 0 && pos.y > Game.level.killY) phys.Move(body, dt); UpdateWaves(dt); Sync(dt); marker.SetActive(false); return; }
         float mh = maxHp; if (seenHp > 0 && mh != seenHp) hp = Mathf.Clamp01(hp / seenHp) * mh; seenHp = mh; hp = Mathf.Max(hp, 1); energy = Mathf.Clamp(energy, 0, maxEnergy); stamina = Mathf.Clamp(stamina, 0, maxStamina); // new gear keeps the ratio, it must not heal
         Tick(ref iframes, dt); Tick(ref grace, dt); Tick(ref stun, dt); Tick(ref stunImmune, dt); Tick(ref rootT, dt); Tick(ref pushT, dt); Tick(ref climbCd, dt); Tick(ref potionCd, dt); Tick(ref slowT, dt); Tick(ref staminaDelay, dt); Tick(ref attackBuf, dt); Tick(ref heavyBuf, dt); Tick(ref jumpBuf, dt); Tick(ref dodgeBuf, dt); Tick(ref abilityBuf, dt); combatT += dt;
         foreach (var k in abilityIds) cd[k] = Mathf.Max(0, cd[k] - dt); if (waveUsed > 0 && cd["wave"] <= 0 && --waveUsed > 0) cd["wave"] = Game.rpg.abilities["wave"].cooldown; if (shield > 0) { shieldT -= dt; if (shieldT <= 0) { EndShield(); shield = Mathf.Max(0, shield - mh * .5f * dt); } }

@@ -20,8 +20,6 @@ public partial class Foes
         var to = InArena(e, (P.pos + U.Dir(U.Yaw(e.pos - P.pos) + Rnd(-1.2f, 1.2f)) * r).Y(e.pos.y), e.radius + .4f); to.y = Gy(to.x, to.z, e.pos.y + 1.5f); if (Mathf.Abs(to.y - e.pos.y) > 1.5f) return;
         Fx.Burst("magic", e.pos.Up(1.8f), e.def.color, 2, default, 40); Teleport(e, to); Fx.Burst("magic", to.Up(1.8f), e.def.color, 2, default, 40); Snd("enemy_spawn", to, .8f, 1.3f);
     }
-    /** Does something to every hero in turn. */
-    void Each(Foe e, Action fn) { foreach (var h in Game.heroes) { P = h; if (Up) fn(); } Pick(e); }
     static float Clamp01(float x) => Mathf.Clamp01(x);
 
     // ---------------------------------------------------------------- world 4: Sahkra
@@ -83,11 +81,11 @@ public partial class Foes
         } },
         new Attack { name = "starbeams", max = 40, dur = 1.4f, recover = 1.2f, w = 3, cd = 13, run = (e, def) => // turning bars of light that change direction without warning
         {
-            int n = e.phase > 2 ? 3 : 2; float y0 = e.yaw + Rnd(.6f, 1.2f), y = y0, v = (U.Chance(.5f) ? -1 : 1) * (.42f + .08f * e.phase), now = 0, flip = 1.6f, hit = 0; Anim(e, "roar", 1.2f); var beams = new Prop[n]; for (int i = 0; i < n; i++) { beams[i] = Take("beam", e.pos, i); beams[i].on = false; Fx.Line(e.pos, y0 + i * U.Tau / n, level.arenaRadius * 1.5f, 1.4f, 1, e.def.tele); }
+            int n = e.phase > 2 ? 3 : 2; float y0 = e.yaw + Rnd(.6f, 1.2f), y = y0, v = (U.Chance(.5f) ? -1 : 1) * (.42f + .08f * e.phase), now = 0, flip = 1.6f; Anim(e, "roar", 1.2f); var beams = new Prop[n]; for (int i = 0; i < n; i++) { beams[i] = Take("beam", e.pos, i); beams[i].on = false; Fx.Line(e.pos, y0 + i * U.Tau / n, level.arenaRadius * 1.5f, 1.4f, 1, e.def.tele); }
             Begin(e, def, 6.2f, (at, dt) =>
             {
-                Halt(e, dt); if (at.t < 1) return; if ((flip -= dt) <= 0) { flip = Beat(e) * 1.6f; v = -v; } now = U.Damp(now, v, 5, dt); y += now * dt; hit -= dt; float k = Clamp01((at.t - 1) / .15f) * Clamp01((6.1f - at.t) / .3f);
-                for (int i = 0; i < n; i++) { float a = y + i * U.Tau / n; var m = beams[i]; m.on = k > 0; m.pos = e.pos.Up(1.1f); m.yaw = a; m.k = k; if (hit > 0 || k < .5f) continue; Each(e, () => { var p = P.pos - e.pos; float f = p.x * Mathf.Sin(a) + p.z * Mathf.Cos(a), s = p.x * Mathf.Cos(a) - p.z * Mathf.Sin(a); if (f > .5f && Mathf.Abs(s) < .75f && Mathf.Abs(p.y) < 1.4f) { hit = .6f; Hurt(e, .6f, U.Right(a) * (s < 0 ? -1 : 1), false, 3, true); } }); }
+                Halt(e, dt); if (at.t < 1) return; if ((flip -= dt) <= 0) { flip = Beat(e) * 1.6f; v = -v; } now = U.Damp(now, v, 5, dt); y += now * dt; float k = Clamp01((at.t - 1) / .15f) * Clamp01((6.1f - at.t) / .3f);
+                for (int i = 0; i < n; i++) { float a = y + i * U.Tau / n; var m = beams[i]; m.on = k > 0; m.pos = e.pos.Up(1.1f); m.yaw = a; m.k = k; }
             }, (1, _ => { Anim(e, "cast", 5.2f); Snd("nova", e.pos); Fx.Shake(.2f, .4f); })).turn = false;
         } },
         new Attack { name = "mirrors", max = 40, dur = 1.4f, recover = 1.3f, w = 3, cd = 10, run = (e, def) => // false stars surround the hero and strike one after another
@@ -102,16 +100,15 @@ public partial class Foes
         } },
         new Attack { name = "orrery", max = 40, dur = 1.4f, recover = .8f, w = 5, cd = 11, run = (e, def) => // worlds circle him on widening paths, then he slings them one by one
         {
-            Anim(e, "roar", 1.1f); Snd("enemy_spawn", e.pos); int n = 4 + e.phase, thrown = 0; float hit = 0; var set = new Prop[n]; for (int i = 0; i < n; i++) { set[i] = Take("planet", e.pos, i); set[i].on = false; }
+            Anim(e, "roar", 1.1f); Snd("enemy_spawn", e.pos); int n = 4 + e.phase, thrown = 0; var set = new Prop[n]; for (int i = 0; i < n; i++) { set[i] = Take("planet", e.pos, i); set[i].on = false; }
             Strikes(e, def, n + 1, (i, d, _) =>
             {
                 if (i == 0) return 1.7f; var m = set[i - 1]; thrown = i; if (i % 2 > 0) Anim(e, "cast", .8f); if (!m.on || !Up) return .1f; m.on = false; var p = Shoot(e, "planet", m.pos, Aim(m.pos, 20 + e.phase * 2, 0, .45f), .7f, 0, .45f, 1.7f, 5, e.def.color); p.knock = 6; Snd("enemy_spawn", m.pos, .7f, 1.4f); return d * .5f;
             }, (at, dt) =>
             {
-                Advance(e, dt, 3); if (Up) FaceHero(e, dt, 5); float g = Clamp01((at.t - .2f) / .9f); hit -= dt; for (int k = thrown; k < n; k++)
+                Advance(e, dt, 3); if (Up) FaceHero(e, dt, 5); float g = Clamp01((at.t - .2f) / .9f); for (int k = thrown; k < n; k++)
                 {
-                    var m = set[k]; float a = at.t * (3.1f - k * .22f) + k * U.Tau / n, r = (1.8f + k % 3 * 1.1f) * g + Mathf.Sin(at.t * 1.5f + k) * .35f; m.on = g > 0; m.scale = Vector3.one * (.5f * g + .001f); m.pos = e.pos + U.Dir(a) * r + Vector3.up * (1.3f + Mathf.Sin(a + k) * .45f); if (g < 1 || hit > 0) continue;
-                    Each(e, () => { if (hit <= 0 && U.Flat(P.pos, m.pos) < .85f && Mathf.Abs(P.pos.y + .9f - m.pos.y) < 1.4f) { hit = .8f; Hurt(e, .5f, P.pos - e.pos, false, 6, true); } });
+                    var m = set[k]; float a = at.t * (3.1f - k * .22f) + k * U.Tau / n, r = (1.8f + k % 3 * 1.1f) * g + Mathf.Sin(at.t * 1.5f + k) * .35f; m.on = g > 0; m.scale = Vector3.one * (.5f * g + .001f); m.pos = e.pos + U.Dir(a) * r + Vector3.up * (1.3f + Mathf.Sin(a + k) * .45f);
                 }
             });
         } },

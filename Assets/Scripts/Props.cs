@@ -8,8 +8,8 @@ public class Prop
     static readonly (int a, int b, int c, float lava, bool ring)[] Worlds = { (0x2a1450, 0xb478ff, 0xff7ad8, 0, true), (0x24080a, 0x8c2a14, 0xff9a2e, 1, false), (0x0c2340, 0x3f9ad8, 0xc8f4ff, 0, false), (0x3a2412, 0xd8a05a, 0xfff0c0, 0, true) };
     public readonly string kind; public readonly int variant, id; public readonly GameObject go; readonly List<Material> mats = new(); public readonly FoeModel model;
     public bool on; public Vector3 pos, to, scale = Vector3.one; public float yaw, k = 1, drop = 3; public Color color; public int act; int shown; // act: what a copy is doing, see Acts
-    public Foe e; public float t, life, r, a, w, hit; public bool go2; // for whoever moves it
-    public float seen; Vector3 at; float yawAt; bool fresh = true;
+    public Foe e; public float t, life, r, a, w; public bool go2; // for whoever moves it
+    public float seen; Vector3 at; float yawAt; public Vector3 Shown => at; public float Turn => yawAt; bool fresh = true;
 
     static Mesh ball, disc, quads, mound, cocoon, twister, tube, belt, card;
     /** A profile of (radius, height) turned around the y axis. */
@@ -91,7 +91,7 @@ public partial class Foes
     Prop Take(string kind, Vector3 pos, int n = -1)
     {
         int c = 0; Prop free = null; foreach (var x in props) if (x.kind == kind) { c++; if (n < 0 ? !x.on : x.variant == n) { free = x; break; } } if (free == null) { if (c >= Cap(kind)) return null; free = NewProp(kind, n < 0 ? c : n, props.Count); }
-        free.on = true; free.pos = pos; free.t = free.hit = free.yaw = 0; free.scale = Vector3.one; free.k = 1; free.e = boss; free.act = 0; free.go2 = false; free.color = Color.white; return free;
+        free.on = true; free.pos = pos; free.t = free.yaw = 0; free.scale = Vector3.one; free.k = 1; free.e = boss; free.act = 0; free.go2 = false; free.color = Color.white; return free;
     }
     void ClearProps(bool attack = false) { foreach (var p in props) if (p.on && !(attack && Lasting.Contains(p.kind))) p.Hide(); }
     void FreeProps() { foreach (var p in props) p.Destroy(); props.Clear(); }
@@ -101,7 +101,13 @@ public partial class Foes
     /** What the things on the ground do to the hero of this machine. */
     void Touch(Prop p, float dt)
     {
-        var h = Game.player; if (!p.on || !h.alive || Game.state != "playing") return; float d = U.Flat(h.pos, p.pos); bool feet = Mathf.Abs(h.pos.y - p.pos.y) < .4f;
+        var h = Game.player; if (!p.on || !h.alive || !Game.Live) return; float d = U.Flat(h.pos, p.pos);
+        if (p.kind is "beam" or "planet" or "twister" && graze <= 0 && boss is { alive: true }) // these strike whoever they touch, where this player sees them
+        {
+            var v = h.pos - p.Shown; float l = v.Y(0).magnitude; if (p.kind == "twister") { if (p.k >= .7f && l < 1.25f && Mathf.Abs(v.y) < 2.5f) { graze = .9f; Hurt(boss, .45f, v, false, 6); } }
+            else if (p.kind == "planet") { if (Mathf.Abs(p.scale.x - .5f) < .02f && l < .85f && Mathf.Abs(v.y + .9f) < 1.4f) { graze = .8f; Hurt(boss, .5f, h.pos - boss.pos, false, 6); } } // the small ones that circle; a falling one has its own warned area
+            else { var f = U.Dir(p.Turn); var s = U.Right(p.Turn); float side = Vector3.Dot(v, s); if (p.k >= .5f && Vector3.Dot(v, f) > .5f && Mathf.Abs(side) < .75f && Mathf.Abs(v.y + 1.1f) < 1.4f) { graze = .6f; Hurt(boss, .6f, s * (side < 0 ? -1 : 1), false, 3); } } return;
+        } bool feet = Mathf.Abs(h.pos.y - p.pos.y) < .4f;
         if (p.kind == "web") { if (feet && d < p.scale.x * .9f) h.Mire(); }
         else if (p.kind == "venom") { if (p.k >= .95f && feet && d < p.scale.x * .85f && !h.Poisoned) h.Afflict("poison"); }
         else if (p.kind == "hole") { if (p.k > .5f && d > .4f && d < 13) h.Pull((p.pos - h.pos).Y(0) / d * ((2.6f + 2.4f * p.drop) * (1 - d / 26))); }
@@ -109,11 +115,11 @@ public partial class Foes
     }
     void UpdateProps(float dt)
     {
-        if (!Net.Client) foreach (var p in props) if (p.on) MoveProp(p, dt);
-        foreach (var p in props) { if (Net.Client && p.on && (p.seen += dt) > .35f) p.Hide(); Touch(p, dt); p.Draw(dt, Net.Client ? 22 : 0); }
+        graze -= dt; if (!Net.Client) foreach (var p in props) if (p.on) MoveProp(p, dt);
+        foreach (var p in props) { if (Net.Client && p.on && (p.seen += dt) > .35f) p.Hide(); p.Draw(dt, Net.Client ? 22 : 0); Touch(p, dt); }
         if (boss is { type: "scorpion", alive: true, active: true, phase: > 1, sink: 0 } b && (stormT -= dt) < 0) Alone(() => { stormT = .14f; float a = time * 5, r = 2.6f + Mathf.Sin(time * 3) * .6f; for (int s = 0; s < 2; s++) Fx.Burst("dust", (b.pos + U.Dir(a + s * Mathf.PI) * r).Up(.2f), null, 1.3f, default, 5); if (b.phase > 2) Fx.Burst("fire", b.Mid.Y(b.pos.y + b.height * .8f), U.Hex(0x9dff3a), .4f, default, 4); }); // the sand never settles around her
     }
-    float stormT;
+    float stormT, graze;
     /** Things that go on by themselves once they are there. */
     void MoveProp(Prop p, float dt)
     {
@@ -127,8 +133,7 @@ public partial class Foes
                 p.Hide(); Fx.Burst("magic", p.pos.Up(.5f), U.Hex(crushed ? 0xffc060 : 0xff3a48), 1, default, 24); if (crushed) Snd("stone_crumble", p.pos, .6f, 1.5f); else if (!dead) Hatch(p.e, p.pos); break;
             case "twister":
                 const float L = 8.5f; if (dead) p.t = Mathf.Max(p.t, L - .6f); if (p.t >= L) { p.Hide(); return; } p.k = Mathf.Min(In(.6f), Mathf.Clamp01((L - p.t) / .8f)); IHero near = null; foreach (var h in Game.heroes) if (h.alive && (near == null || U.Flat(h.pos, p.pos) < U.Flat(near.pos, p.pos))) near = h;
-                if (near != null) p.a += Mathf.Clamp(U.Wrap(U.Yaw(near.pos - p.pos) + Mathf.Sin(p.t * 1.3f + p.w * 5) * .9f - p.a), -1.6f * dt, 1.6f * dt); p.pos = InArena(p.e, p.pos + U.Dir(p.a) * (3.9f * dt), .8f); p.scale = Vector3.one * (.4f + .6f * p.k); if (U.Chance(dt * 8)) Fx.Burst("dust", p.pos, null, .8f, default, 4);
-                p.hit -= dt; if (p.hit > 0 || p.k < .7f || near == null || U.Flat(near.pos, p.pos) > 1.25f || Mathf.Abs(near.pos.y - p.pos.y) > 2.5f) return; p.hit = .9f; P = near; Hurt(p.e, .45f, near.pos - p.pos, false, 6, true); break;
+                if (near != null) p.a += Mathf.Clamp(U.Wrap(U.Yaw(near.pos - p.pos) + Mathf.Sin(p.t * 1.3f + p.w * 5) * .9f - p.a), -1.6f * dt, 1.6f * dt); p.pos = InArena(p.e, p.pos + U.Dir(p.a) * (3.9f * dt), .8f); p.scale = Vector3.one * (.4f + .6f * p.k); if (U.Chance(dt * 8)) Fx.Burst("dust", p.pos, null, .8f, default, 4); break;
             case "phantom": if (p.go2) p.pos += U.Dir(p.yaw) * (28 * dt); if (p.t > p.life || dead || !p.go2 && p.e.atk?.def.name is not ("mirrors" or "mirage")) { p.Hide(); Fx.Burst("magic", p.pos.Up(1.5f), p.e.def.color, 1, default, 16); } break;
         }
     }

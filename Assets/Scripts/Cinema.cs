@@ -1,4 +1,4 @@
-// The scenes that take the camera: how bosses enter and end, the timing ring before an execution, and the four executions. The finishing moves are in Fatality.cs, the scenes of the last fight in Duel.cs.
+// The scenes that take the camera: how bosses enter and end, the timing ring before an execution, and the four executions. The scenes of the last fight in Duel.cs.
 using System; using System.Collections.Generic; using UnityEngine; using Random = UnityEngine.Random;
 public partial class Cinema
 {

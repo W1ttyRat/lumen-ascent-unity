@@ -80,11 +80,11 @@ public static class Fx
     // ---------------------------------------------------------------- marks draped over the ground
     public class Decal
     {
-        const int G = 21; readonly Mesh mesh = new(); public readonly Material mat = Mat("Decal"); public readonly GameObject go; public bool active, loop, tele; public float t0, dur, fade = -1, fade0; public int gen; readonly Vector3[] v = new Vector3[G * G], uv = new Vector3[G * G]; readonly List<int> ix = new();
+        const int G = 21; readonly Mesh mesh = new(); public readonly Material mat = Mat("Decal"); public readonly GameObject go; public Vector3 at; public bool active, loop, tele; public float t0, dur, fade = -1, fade0; public int gen; readonly Vector3[] v = new Vector3[G * G], uv = new Vector3[G * G]; readonly List<int> ix = new();
         public Decal() { mesh.MarkDynamic(); go = New("mark", mesh, mat); go.SetActive(false); }
         public void Set(int kind, Vector3 p, float radius, float seconds, Color c, float wait, float length, float angle, float yaw)
         {
-            active = true; gen++; t0 = time + wait; dur = seconds; fade = -1; go.SetActive(false); mat.SetFloat("_Kind", kind); mat.SetFloat("_R", radius); mat.SetFloat("_Seed", R(1, 60)); mat.SetFloat("_Amount", 1); mat.SetFloat("_T", 0); mat.SetVector("_Col", c); mat.SetFloat("_Len", length); mat.SetFloat("_Ang", angle);
+            at = p; active = true; gen++; t0 = time + wait; dur = seconds; fade = -1; go.SetActive(false); mat.SetFloat("_Kind", kind); mat.SetFloat("_R", radius); mat.SetFloat("_Seed", R(1, 60)); mat.SetFloat("_Amount", 1); mat.SetFloat("_T", 0); mat.SetVector("_Col", c); mat.SetFloat("_Len", length); mat.SetFloat("_Ang", angle);
             float x1 = radius * 1.04f, x0 = -x1, y0 = -x1, y1 = x1; if (kind == 5) { y0 = -.15f; y1 = length + .15f; x1 = radius + .15f; x0 = -x1; } if (kind == 4) { float h = angle / 2, L = length * 1.04f, w = h < Mathf.PI / 2 ? Mathf.Sin(h) * L : L; x1 = w + .1f; x0 = -x1; y0 = h < Mathf.PI / 2 ? -.1f : Mathf.Cos(Mathf.Min(h, Mathf.PI)) * L - .1f; y1 = L; }
             var f = U.Dir(yaw); var r = U.Right(yaw); var ph = Game.phys;
             for (int j = 0, q = 0; j < G; j++) for (int i = 0; i < G; i++, q++)
@@ -102,15 +102,17 @@ public static class Fx
         public void Off() { active = loop = false; go.SetActive(false); }
     }
     static readonly List<Decal> decals = new();
+    /** For the checks: seconds until the warning shown at p is over, or null when none is shown there. */
+    public static float? Due(Vector3 p) { float? b = null; foreach (var d in decals) if (d.active && d.tele && U.Flat(d.at, p) < .05f) { float s = d.t0 + d.dur - time; if (b == null || Mathf.Abs(s) < Mathf.Abs(b.Value)) b = s; } return b; }
     public static Decal Mark(int kind, Vector3 p, float radius, float seconds, Color c, float k, float wait = 0, bool tele = false, float length = 0, float angle = 1, float yaw = 0)
     {
-        Decal d = null; foreach (var x in decals) if (!x.active) { d = x; break; } if (d == null) { if (decals.Count < 40) decals.Add(d = new Decal()); else foreach (var x in decals) if (!x.tele && !x.loop && (d == null || x.t0 < d.t0)) d = x; if (d == null) return null; }
+        Decal d = null, old = null; int plain = 0; foreach (var x in decals) if (!x.active) d ??= x; else if (!x.tele && !x.loop) { plain++; if (old == null || x.t0 < old.t0) old = x; } if (!tele && plain >= 28) d = old; else if (d == null) decals.Add(d = new Decal()); // blood and scorch marks take turns, a warning is always shown
         d.loop = false; d.tele = tele; d.Set(kind, p, radius, seconds, c * k, wait, length > 0 ? length : radius, angle, yaw); return d;
     }
     public class Warning { public int net; readonly Decal d; readonly int gen; public Warning(Decal x) { d = x; gen = x?.gen ?? 0; } public void Cancel() { if (net != 0) { Net.WarnOff(net); net = 0; } if (d != null && d.gen == gen && d.active && d.fade < 0) d.fade = d.fade0 = .18f; } }
     static readonly Color Danger = U.Hex(0xff3318);
     public static Warning Circle(Vector3 p, float r, float sec, Color? c = null) => Warn(3, p, r, sec, c ?? Danger);
-    public static Warning Warn(int kind, Vector3 p, float r, float sec, Color c, float length = 0, float angle = 1, float yaw = 0) { var x = new Warning(Mark(kind, p, r, sec, c, 1.5f, 0, true, length, angle, yaw)); if (Net.rec) x.net = Net.Warn(kind, p, r, sec, c, length, angle, yaw); return x; }
+    public static Warning Warn(int kind, Vector3 p, float r, float sec, Color c, float length = 0, float angle = 1, float yaw = 0, float late = 0) { var x = new Warning(Mark(kind, p, r, sec, c, 1.5f, -late, true, length, angle, yaw)); if (Net.rec) x.net = Net.Warn(kind, p, r, sec, c, length, angle, yaw); return x; }
     public static Warning Cone(Vector3 p, float yaw, float r, float angle, float sec, Color? c = null) => Warn(4, p, r, sec, c ?? Danger, r, angle, yaw);
     public static Warning Line(Vector3 p, float yaw, float length, float width, float sec, Color? c = null) => Warn(5, p, width / 2, sec, c ?? Danger, length, 1, yaw);
 
@@ -199,7 +201,7 @@ public static class Fx
     public class Shot
     {
         static readonly Dictionary<string, Color> Colors = new() { ["arrow"] = new(.7f, .7f, .65f), ["fireball"] = Fire, ["iceshard"] = Ice, ["lumenwave"] = Cyan, ["dawnarrow"] = Cyan, ["rock"] = Stone, ["web"] = new(.85f, .9f, .92f), ["planet"] = new(.4f, .1f, 1) }; static readonly Dictionary<string, float> Steps = new() { ["arrow"] = .12f, ["fireball"] = .085f, ["iceshard"] = .09f, ["lumenwave"] = .055f, ["dawnarrow"] = .07f, ["rock"] = .13f, ["web"] = .16f, ["planet"] = .1f };
-        public readonly GameObject go; readonly Transform spinner; readonly string kind; readonly Color c; readonly float sc; Vector3 last; float acc, age; Lamp lamp; Material own; readonly int net;
+        public readonly GameObject go; readonly Transform spinner; readonly string kind; readonly Color c; readonly float sc; Vector3 last; float acc, age; Lamp lamp; Material own; public readonly int net;
         public Shot(string k, Vector3 p, Color? color = null, float scale = 1)
         {
             kind = k; c = color ?? Colors[k]; sc = scale; go = new GameObject(k); go.transform.SetParent(root); go.transform.position = last = p; go.transform.localScale = Vector3.one * scale; spinner = new GameObject("spin").transform; spinner.SetParent(go.transform, false); var mesh = k == "iceshard" ? Icicle() : k is "web" or "planet" ? Prop.Ball : FxMesh(k); GameObject Piece(Material m) => New(k, mesh, m, spinner);

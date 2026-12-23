@@ -87,3 +87,4 @@ Label { margin: 0; padding: 0; white-space: normal; }
 .code { font-size: 26px; letter-spacing: 1px; color: rgb(63,224,208); } .found { margin-top: 18px; } .part { width: 368px; margin-right: 26px; }
 .party { position: absolute; left: 32px; top: 30px; } .mate { width: 210px; margin-bottom: 9px; } .mate .bar { height: 9px; margin-top: 3px; } .tag { position: absolute; translate: -50% -50%; font-size: 15px; color: rgb(190,240,234); }
 .abcard.world { width: 262px; margin-right: 12px; margin-bottom: 12px; padding: 15px; justify-content: space-between; }
+.tag.low { color: rgb(255,110,100); font-size: 18px; } .fall { position: absolute; left: 0; right: 0; top: 22%; align-items: center; font-size: 18px; } .fall .big { font-size: 78px; color: rgb(255,96,88); text-shadow: 0 0 24px rgba(200,30,30,0.6); }
