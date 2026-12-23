@@ -70,15 +70,15 @@ public static partial class Net
             case M.Refuse: { string s = Clean(r.ReadString()); status = s.StartsWith("You") ? "You and the host have different versions of the game." : s.StartsWith("The") ? "The lobby is full." : "That invite code is for another lobby."; break; }
             case M.Players:
                 { int n = Mathf.Min(r.ReadByte(), MaxPlayers); var have = new HashSet<byte>(); for (int i = 0; i < n; i++) { byte x = r.ReadByte(); string name = Clean(r.ReadString()); have.Add(x); var p = x == 0 ? from : peers.Find(q => q.id == x && q != from); if (p == null) peers.Add(p = new Peer { id = x, joined = true, ready = false }); p.name = name; } foreach (var p in peers.Where(p => !have.Contains(p.id)).ToList()) { Drop(p); peers.Remove(p); Game.ui.Toast(p.name + " left", "warn"); } rev++; break; }
-            case M.Travel: epoch = r.ReadByte(); foreach (var p in peers) p.ready = false; Game.I.Go(Mathf.Clamp(r.ReadByte(), 1, Game.Worlds.Length)); break;
+            case M.Travel: epoch = r.ReadByte(); foreach (var p in peers) p.ready = false; { byte to = r.ReadByte(); Game.I.Go(Mathf.Clamp(to & 127, 1, Game.Worlds.Length), to > 127); } break;
             case M.Ready:
-                if (r.ReadByte() != epoch || !from.joined) break; from.ready = true; New(M.Reset); Send(from); foreach (var e in Game.foes.list) if (e.alive) Foe(e, from); New(M.Errand).Write(Game.world.quest.Mask); w.Write((byte)Game.world.quest.State); w.Write(Game.world.quest.open); Send(from); foreach (int i in Game.arena.Broken) { New(M.Rock).Write((byte)i); Send(from); } Game.world.Tell(from); Dress(from); foreach (var p in peers) if (p != from && p.look != null) Pass(p.look, from); break;
+                if (r.ReadByte() != epoch || !from.joined) break; from.ready = true; New(M.Reset); Send(from); if (Versus.On) Versus.Joined(); else foreach (var e in Game.foes.list) if (e.alive) Foe(e, from); New(M.Errand).Write(Game.world.quest.Mask); w.Write((byte)Game.world.quest.State); w.Write(Game.world.quest.open); Send(from); foreach (int i in Game.arena.Broken) { New(M.Rock).Write((byte)i); Send(from); } Game.world.Tell(from); Dress(from); foreach (var p in peers) if (p != from && p.look != null) Pass(p.look, from); break;
         }
         return true;
     }
-    static void Send(M travel, Peer to) { New(travel).Write(epoch); w.Write((byte)Game.level.world); Send(to); }
+    static void Send(M travel, Peer to) { New(travel).Write(epoch); w.Write((byte)(Game.level.world | (Versus.On ? 128 : 0))); Send(to); }
     /** The host takes everyone to a world. */
-    public static void Travel(int world) { if (!Host) return; epoch++; foreach (var p in peers) p.ready = false; New(M.Travel).Write(epoch); w.Write((byte)world); foreach (var p in peers) if (p.joined) Send(p); foreach (var p in peers) if (p.wired) Flush(p); if (net.IsCreated) net.ScheduleUpdate().Complete(); }
+    public static void Travel(int world, bool duel) { if (!Host) return; epoch++; foreach (var p in peers) p.ready = false; New(M.Travel).Write(epoch); w.Write((byte)(world | (duel ? 128 : 0))); foreach (var p in peers) if (p.joined) Send(p); foreach (var p in peers) if (p.wired) Flush(p); if (net.IsCreated) net.ScheduleUpdate().Complete(); }
     /** The world stands: say so, and forget what belonged to the last one. */
     public static void Loaded() { rec = false; foreach (var p in peers) { p.hero = null; } ghosts.Clear(); warns.Clear(); mine.Clear(); if (!Client) return; Clock = 0; var h = peers.Find(p => p.id == 0 && p.wired); if (h == null) return; h.ready = true; New(M.Ready).Write(epoch); Send(h); Dress(h); }
 

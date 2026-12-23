@@ -3,7 +3,7 @@ using System; using System.Collections.Generic; using System.IO; using System.Li
 
 public static partial class Net
 {
-    enum M : byte { Hello, Welcome, Refuse, Players, Travel, Ready, Burst, Sound, Warn, WarnOff, Shot, ShotEnd, Shake, Text, Bolt, Move, Look, Quest, Boon, Raise, Reset, Foe, Gone, Act, Killed, Spike, Spill, Wave, Judge, Spare, Arm, Rush, Errand, Rock, Scene, Votes, Cut, Mimics, Taken, Lay, Gift, Hit, Status, Taunt, Finish, Struck, Vote, Claim, Drop, Give }
+    enum M : byte { Hello, Welcome, Refuse, Players, Travel, Ready, Burst, Sound, Warn, WarnOff, Shot, ShotEnd, Shake, Text, Bolt, Move, Look, Quest, Boon, Blade, Parry, Raise, Reset, Round, Foe, Gone, Act, Killed, Spike, Spill, Wave, Judge, Spare, Arm, Rush, Errand, Rock, Scene, Votes, Cut, Mimics, Taken, Lay, Gift, Hit, Status, Taunt, Finish, Struck, Vote, Claim, Drop, Give }
     /** One player of the party. The host has a line to everyone, the others only to the host. */
     public class Peer { public byte id; public string name = "Traveller"; public NetworkConnection line; public bool wired, joined, ready; public float age, closing; public readonly Queue<byte[]> queue = new(); public Friend hero; public byte[] look; }
     const int Version = 6, Packet = 1100; public const int MaxPlayers = 4; const float Beat = 1 / 30f; public const float Glide = .045f; // Glide: how long a friend's screen takes to reach the newest place
@@ -75,7 +75,10 @@ public static partial class Net
             case M.Move: { string k = r.ReadString(); Of(who)?.hero?.Move(k, r.F(99)); break; }
             case M.Look: { var x = Of(who); if (x != null) { x.look = b; x.hero?.Look(r); } break; }
             case M.Quest: { int i = r.ReadByte(); Game.world.quest.Heard(i); break; }
-            case M.Boon: { int k = r.ReadByte(); var p = r.V(); float R = Mathf.Clamp(r.F(), 0, 40), a = Mathf.Clamp01(r.F(99)), sec = Mathf.Clamp(r.F(99), 0, 30); int rank = Mathf.Min(r.ReadByte(), 12); if (k < Boons.Length) P.Gift(Boons[k], p, R, a, sec, rank); break; }
+            case M.Blade: { byte to = r.ReadByte(); float a = Mathf.Clamp(r.F(1e6f), 0, 12), kb = Mathf.Clamp(r.F(99), -12, 16); var d = r.V(); bool hv = r.ReadBoolean(), th = r.ReadBoolean(); string mark = r.ReadString(); if (to == Me && Hero(who) is { } h) { rec = true; Versus.Struck(h, a, kb, d, hv, th, mark); } break; }
+            case M.Parry: if (r.ReadByte() == Me && Versus.On) { rec = true; P.Rebuffed(); } break;
+            case M.Round: { byte st = r.ReadByte(), n = r.ReadByte(), by = r.ReadByte(); var score = new List<(byte, byte)>(); for (int i = Mathf.Min(r.ReadByte(), MaxPlayers); i > 0; i--) score.Add((r.ReadByte(), r.ReadByte())); if (Versus.On) Versus.Heard(st, n, by, score); break; }
+            case M.Boon: { if (Versus.On) break; int k = r.ReadByte(); var p = r.V(); float R = Mathf.Clamp(r.F(), 0, 40), a = Mathf.Clamp01(r.F(99)), sec = Mathf.Clamp(r.F(99), 0, 30); int rank = Mathf.Min(r.ReadByte(), 12); if (k < Boons.Length) P.Gift(Boons[k], p, R, a, sec, rank); break; }
             case M.Raise: if (r.ReadByte() == Me) P.Revive(.4f); break;
             case M.Reset: F.Clear(); break;
             case M.Foe: { int id = r.ReadUInt16(); string t = r.ReadString(); int l = r.ReadByte(); var p = r.V(); float y = r.F(9); int s = r.ReadInt16(); F.Welcome(id, t, l, p, y, s, r.ReadBoolean()); break; }
@@ -164,6 +167,11 @@ public static partial class Net
     public static void Boon(string what, Vector3 p, float r, float amount, float sec, int rank) { if (!Party) return; New(M.Boon).Write((byte)Array.IndexOf(Boons, what)); w.Put(p); w.Write(r); w.Write(amount); w.Write(sec); w.Write((byte)rank); Send(); }
     /** This friend is helped up. */
     public static void Raise(byte id) { New(M.Raise).Write(id); Send(); }
+    /** Duels: a blow against one friend, a blow of theirs turned aside, and what the host says about the round. */
+    public static void Strike(byte to, float share, float knock, Vector3 dir, bool heavy, bool thorn, string mark) { if (!Party) return; New(M.Blade).Write(to); w.Write(share); w.Write(knock); w.Put(dir); w.Write(heavy); w.Write(thorn); w.Write(mark); Send(); }
+    public static void Parried(byte to) { New(M.Parry).Write(to); Send(); }
+    public static void Round(byte step, byte round, byte who, Dictionary<byte, int> wins) { if (!Host || !Party) return; New(M.Round).Write(step); w.Write(round); w.Write(who); w.Write((byte)wins.Count); foreach (var (id, n) in wins) { w.Write(id); w.Write((byte)n); } Send(); }
+    /** Has everyone in the party arrived? */ public static bool Whole => peers.TrueForAll(p => !p.joined || p.ready && p.hero != null);
     public static void Quest(int i) { if (!Party) return; New(M.Quest).Write((byte)i); Send(); }
 
     // host only
@@ -201,7 +209,7 @@ public static partial class Net
         foreach (var (id, x) in mine) { Out(); s.Write((byte)'s'); s.Write(id); s.Put(x.go.transform.position); }
         if (Host)
         {
-            foreach (var p in Game.foes.props) if (p.on) { Out(); s.Write((byte)'b'); p.Write(s); } foreach (var (id, g) in ghosts) { Out(); s.Write((byte)'s'); s.Write(id); s.Put(g.to); } int i = 0; asleep++; foreach (var e in Game.foes.list) // sleeping enemies take turns
+            foreach (var p in Game.foes.props) if (p.on) { Out(); s.Write((byte)'b'); p.Write(s); } foreach (var (id, g) in ghosts) { Out(); s.Write((byte)'s'); s.Write(id); s.Put(g.to); } int i = 0; asleep++; if (!Versus.On) foreach (var e in Game.foes.list) // sleeping enemies take turns
             {
                 i++; if (!e.alive || e.asleep && (i + asleep) % 20 != 0) continue; Out(); s.Write((byte)'f'); s.Write((ushort)e.id); s.Put(e.pos); s.Write((short)(U.Wrap(e.yaw) * 10000)); s.Write(e.hp); s.Write(e.maxHp); s.Write((byte)Array.IndexOf(States, e.state)); s.Write((byte)e.phase); s.Write((byte)(e.vulnerable * 50)); s.Write((byte)(Mathf.Clamp01(e.atk?.wind ?? 0) * 200)); var a = e.atk;
                 s.Write((ushort)((e.guard ? 1 : 0) | (e.guarding ? 2 : 0) | (e.active ? 4 : 0) | (e.hidden ? 8 : 0) | (a != null ? 16 : 0) | (a is { rush: true } ? 32 : 0) | (a is { air: true } ? 64 : 0) | (e.champion ? 128 : 0) | (e.chillT > 0 ? 256 : 0))); s.Write(Mathf.FloatToHalf(e.sink));
@@ -232,7 +240,7 @@ public static partial class Net
 public class Friend : IHero
 {
     public struct State { public Vector3 pos, vel; public float yaw, phase, hp, max; public int flags; }
-    public readonly Net.Peer peer; readonly HeroModel model = new(); Prop shell; State now; bool acted; public HeroModel Model => model; public string Kind { get; private set; } = "sword"; public Color Tint { get; private set; } = U.Hex(0x3fe0d0); Vector3 from; float k = 1, yaw, moveT = 9, moveDur = 1; bool swing; Fx.Trail trail; public Vector3 pos { get; private set; }
+    public readonly Net.Peer peer; readonly HeroModel model = new(); Prop shell; State now; bool acted; public HeroModel Model => model; public bool Swinging => swing && moveT / moveDur < .55f && moveT / moveDur > .25f; public string Kind { get; private set; } = "sword"; public Color Tint { get; private set; } = U.Hex(0x3fe0d0); Vector3 from; float k = 1, yaw, moveT = 9, moveDur = 1; bool swing; Fx.Trail trail; public Vector3 pos { get; private set; }
     bool Is(int f) => (now.flags & f) != 0; public Vector3 vel => now.vel; public bool alive => Is(1); public bool onGround => Is(2); public bool Climbing => Is(4); public bool Down => Is(32); public bool Helping => Is(64); public float Left => now.hp; public float Health => now.max > 0 ? now.hp / now.max : 0; // Left: seconds, while they are down
     public Friend(Net.Peer p, Vector3 at) { peer = p; pos = from = at; model.SetWeapon(0, "sword", null); model.SetArmor(0); trail = new Fx.Trail(model.weaponBase, model.weaponTip, U.Hex(0x3fe0d0), .18f); model.Show(true); }
     public static State Read(BinaryReader r) { float F() { float f = r.ReadSingle(); if (float.IsNaN(f) || Mathf.Abs(f) > 1e6f) throw new InvalidDataException(); return f; } return new State { pos = new(F(), F(), F()), vel = new(F(), F(), F()), yaw = F(), phase = F(), hp = F(), max = F(), flags = r.ReadUInt16() }; }

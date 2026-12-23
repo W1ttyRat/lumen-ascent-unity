@@ -53,6 +53,21 @@ public static class Duo
         if (host) yield return Fall(); yield return Until("the whole party has fallen", () => !P.fallen && F.boss is { active: false }, 15); yield return For(1.2f); yield return Shot("wiped"); Game.I.Respawn(); Ok("both can start again", P.alive); yield return Until("both are back", () => Mate.alive, 8, Live); yield return Meet("again");
         Put(Game.level.Gate, F.boss.pos); yield return Until("the boss wakes again", () => F.boss is { active: true, hidden: false }, 15, Live); yield return For(3, Live); yield return Meet("second try");
     }
+    /** Two friends fight each other: rounds, blows both ways, a parry, the score, and the way back to the climb. */
+    static IEnumerator Duels()
+    {
+        if (host) Game.I.Travel(3, true); yield return Until("playing", () => Game.level.world == 3 && Game.state == "playing", 60); var g = Game.rpg; g.Become(host ? "stoneheart" : "starweaver"); P.Refresh(); Game.input.fake = true; int world = g.world; yield return Until("the friend is here", () => Mate != null, 30); Foe Rival() => F.list.Find(x => x.rival != null);
+        yield return Until("the round is called", () => Versus.step == Versus.Step.Ready, 20); yield return For(.6f); Ok($"both start apart ({U.Flat(P.pos, Mate.pos):0.0} m)", U.Flat(P.pos, Mate.pos) > 8); Ok("no enemies but the rival", F.list.Count == 1 && Rival() != null && F.boss == null); Ok("all abilities are open", g.cls.abilities.All(g.Unlocked)); var at = P.pos; Game.input.move = Vector2.up; yield return For(.6f); Game.input.move = default; Ok("nobody moves before the start", U.Flat(P.pos, at) < .1f); yield return Shot("ready");
+        yield return Until("the fight begins", () => Versus.step == Versus.Step.Fight, 8); yield return For(.8f); void Near(float d) { if (!P.alive || !Mate.alive) return; if (U.Flat(Mate.pos, P.pos) > d + 1) Put(Mate.pos + (P.pos - Mate.pos).Y(0).normalized * d, Mate.pos); P.camYaw = U.Yaw(Mate.pos - P.pos); }
+        void Swing(float d) { Near(d); if (!P.Attacking) Game.input.Tap("attack"); }
+        yield return Meet("duel"); if (host) yield return Until("the rival loses life", () => Mate.Health < .97f, 10, () => Swing(1.6f)); else yield return Until("this hero is hurt", () => P.hp < P.maxHp * .97f, 14); yield return Shot("struck"); yield return Meet("first blow");
+        if (!host) yield return Until("the rival loses life", () => Mate.Health < .9f, 12, () => { Near(6); if (!P.Attacking) Game.input.Tap(P.cd["comet"] <= 0 ? "ability1" : "attack"); }); else yield return Until("this hero is hurt", () => P.hp < P.maxHp * .9f, 14); yield return Meet("second blow");
+        float life = P.hp; if (host) { bool held = false; yield return Until("a blow is parried", () => P.Dodging || !P.alive || held, 12, () => { P.camYaw = U.Yaw(Mate.pos - P.pos); if (Mate.Swinging && !P.blocking) Game.input.keep.Add("block"); else if (!Mate.Swinging) Game.input.keep.Remove("block"); held |= P.Parrying; }); Game.input.keep.Clear(); Mark("parried"); }
+        else { g.Become("dawnblade"); P.Refresh(); yield return For(.5f); float wait = 0; bool back = false; yield return Until("this blow was turned aside", () => back, 14, () => { back |= P.Stunned; if ((wait -= Time.deltaTime) < 0 && !P.Attacking) { wait = 1.1f; Near(1.6f); Game.input.Tap("attack"); } }); g.Become("starweaver"); P.Refresh(); }
+        yield return Meet("parry"); float took = Time.realtimeSinceStartup; yield return Until("the round ends", () => Versus.Wins(0) == 1, 30, () => { if (host) Swing(1.6f); }); if (host) Check.Say($"{who}: the round took {Time.realtimeSinceStartup - took:0.0} s of plain blows"); Ok("the loser is down", host ? P.alive : !P.alive); yield return For(.6f); yield return Shot("round"); yield return Until("the next round", () => Versus.round == 2 && Versus.step == Versus.Step.Ready, 10); yield return For(.6f); Ok("both are whole again", P.alive && P.hp >= P.maxHp - 1 && Mate.alive && Mate.Health > .99f && Game.state == "playing");
+        for (int w = 1; w <= 3; w++) { int n = w; yield return Until("round " + (n + 1), () => Versus.step == Versus.Step.Fight, 10); yield return For(.4f); if (host) P.TakeDamage(1e7f, null); yield return Until("the guest has " + n, () => Versus.Wins(1) == n, 8); yield return For(.3f); } Ok("the duel is won", Versus.step == Versus.Step.Over); yield return Shot("won"); Ok($"the save stays where it was", g.world == world); yield return Meet("over");
+        if (host) Game.I.Travel(1); yield return Until("back to the climb", () => Game.level.world == 1 && Game.state == "playing" && !Versus.On, 40); yield return Until("with its enemies", () => Mate != null && F.list.Count == Game.level.spawns.Length + 1, 20); yield return Meet("climb");
+    }
     /** A Stoneheart and a Lanternkeeper: taunts, healing, shields, circles and a raised friend reach the other machine. */
     static IEnumerator Gifts()
     {
@@ -95,7 +110,7 @@ public static class Duo
     /** A later world for two: the same enemies, the errand shared, every attack of every boss seen by both, and the last blow. */
     static IEnumerator Later(bool first, int w)
     {
-        if (w == 0) { yield return Gifts(); yield break; }
+        if (w == 0) { yield return Gifts(); yield break; } if (w == 11) { yield return Duels(); yield break; } // 11: no world, but a duel
         if (host) Game.I.Travel(w); yield return Until("playing", () => Game.level.world == w && Game.state == "playing", 60); Game.input.fake = true; yield return Until("the friend is here", () => Mate != null, 30); yield return Meet("world " + w); while (Game.rpg.level < 28) Game.rpg.AddXp(5000); while (Game.rpg.points > 0) Game.rpg.SpendPoint(1); Bot.Dress(28); P.Restore(); yield return Until("same enemies", () => F.list.Count(x => !x.summoned) == Game.level.spawns.Length + 1 && F.boss != null, 5);
         var q = Game.world.quest; var kind = Game.level.task?.name is { Length: > 0 } ? Game.level.task.kind : ""; Net.alone = true;
         if (kind == "chase") { if (!host) Put(Game.level.petals[0] + Vector3.right * 2, Game.level.petals[0]); yield return Until("the page flies for both", () => q.State > 0, 15, Live); }

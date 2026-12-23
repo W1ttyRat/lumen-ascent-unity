@@ -94,7 +94,7 @@ public partial class Rpg
             b.mult = mult; b.cooldown = Mathf.Round(cd * 10) / 10; b.cost = Mathf.RoundToInt(cost); b.rank = d.ranks[k]; b.heal = b.baseHeal * (1 + Sum("heal")) * (1 + .4f * (spell - 1)); if (b.id == "dawn" && b.rank > 0) b.heal *= 1.6f; if (b.id == "moths" && b.rank > 1) b.heal *= 2; if (b.id == "aegis") { b.shield = Mathf.Round(st[2] * .35f * mult * (b.rank > 1 ? 1.4f : 1)); b.heal = b.rank > 1 ? .24f : .12f; }
         }
     }
-    public bool Unlocked(Ability a) => d.level >= a.unlock;
+    public bool Unlocked(Ability a) => Versus.On || d.level >= a.unlock;
     void Changed() { Derive(); active = true; QueueSave(); if (Game.I) Game.I.GearChanged(); }
     void QueueSave() { active = true; if (saveAt < 0) saveAt = Time.unscaledTime + .4f; }
     public void Update(float dt) { if (saveAt >= 0 && Time.unscaledTime > saveAt) Save(); powerT -= dt; mirage -= dt; if (struck) { struck = false; mirage = 0; } float grow = (Power6 == "root" ? .01f : 0) + Sum("regrow"); if (grow > 0 && Game.player.alive && Game.state == "playing") Game.player.Regen(st[2] * grow * dt); }

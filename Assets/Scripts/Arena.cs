@@ -15,12 +15,12 @@ public class Arena
     void Crush(Rock r) { bool on = Net.rec; Net.rec = false; Net.Rock(rocks.IndexOf(r)); r.hp = 0; r.solid.disabled = true; r.go.SetActive(false); var p = r.pos.Up(1.4f); Fx.Burst("stone", p, null, 2.6f, default, 40); Fx.Burst("dust", p, null, 2.4f, default, 26); Game.sound.Play("stone_crumble", 1, r.pos); Fx.Shake(.25f, .3f); Net.rec = on; }
     public void Update(float dt)
     {
-        var b = Game.foes.boss; bool on = b is { alive: true, active: true }, show = Game.state != "cutscene"; root.gameObject.SetActive(show); if (!show) return; int stage = on ? b.phase : 0; if (stage != phase || who != b) { foreach (var r in rocks) { if (r.hp == 0) { r.up = 0; r.go.SetActive(true); } r.hp = 3; r.press = 0; } phase = stage; who = b; } // what was broken stands again with every stage
+        var b = Game.foes.boss; bool on = b is { alive: true, active: true } || Versus.On, show = Game.state != "cutscene"; root.gameObject.SetActive(show); if (!show) return; int stage = on ? b?.phase ?? 1 : 0; if (stage != phase || who != b) { foreach (var r in rocks) { if (r.hp == 0) { r.up = 0; r.go.SetActive(true); } r.hp = 3; r.press = 0; } phase = stage; who = b; } // what was broken stands again with every stage
         if (on && !closed) { Game.sound.Play("stone_crumble", 1, c); Fx.Shake(.2f, .9f); } closed = on; k = Mathf.Clamp01(k + (on ? dt : -dt) / 1.1f); ring.gameObject.SetActive(k > 0); veil.SetActive(k > 0); float e = 1 - Mathf.Pow(1 - k, 3); ring.localPosition = Vector3.down * (H * 1.2f * (1 - e)); mat.SetFloat("_K", e);
         foreach (var r in rocks)
         {
             if (r.hp == 0) continue; if (r.up < 1) { if (r.up > 0 || U.Flat(Game.player.pos, r.pos) > R + 1) r.up = Mathf.Min(1, r.up + dt / .9f); r.go.transform.position = r.pos.Up(-H * (1 - r.up) * (1 - r.up)); if (r.up > .3f) r.solid.disabled = false; if (r.up < 1) continue; }
-            if (!on || Net.Client || b.pos.y > r.pos.y + H) continue; if (U.Flat(b.pos, r.pos) >= b.radius + R + .25f) r.press = 0; else if (b.atk is { rush: true } || (r.press += dt) > .8f) Crush(r); // a charge goes straight through, a stubborn boss breaks it down
+            if (!on || Net.Client || b == null || b.pos.y > r.pos.y + H) continue; if (U.Flat(b.pos, r.pos) >= b.radius + R + .25f) r.press = 0; else if (b.atk is { rush: true } || (r.press += dt) > .8f) Crush(r); // a charge goes straight through, a stubborn boss breaks it down
         }
     }
     /** Keeps the hero inside while the fight lasts. */

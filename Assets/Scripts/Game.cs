@@ -22,7 +22,7 @@ public class Run { public float time; public int kills, xp, gold; public bool do
 
     void Awake()
     {
-        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-GB"); I = this; time = 0; state = "menu"; level = Instantiate(levelData); settings ??= Settings.Load(); cam = Camera.main; input = new Controls(); phys = new Phys(level); level.Crowd(phys); rpg = new Rpg(); if (Rpg.HasSave) rpg.Load(); sound = new Sound(); ui = new Ui(); Fx.Init(); player = new Player(); heroes.Clear(); heroes.Add(player); arena = new Arena(level); foes = new Foes(level); world = new World(level); cinema = new Cinema(); if (!Net.Client) foes.SpawnLevel();
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-GB"); I = this; time = 0; state = "menu"; level = Instantiate(levelData); settings ??= Settings.Load(); cam = Camera.main; input = new Controls(); phys = new Phys(level); level.Crowd(phys); rpg = new Rpg(); if (Rpg.HasSave) rpg.Load(); sound = new Sound(); ui = new Ui(); Fx.Init(); player = new Player(); heroes.Clear(); heroes.Add(player); arena = new Arena(level); foes = new Foes(level); world = new World(level); cinema = new Cinema(); Versus.Fresh(); if (!Net.Client && !Versus.On) foes.SpawnLevel();
         foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None)) if (v.profile.TryGet(out look)) { exposure = look.postExposure.value; mood = new Mood(stage, v.profile); } settings.Apply(); sound.Volumes(); Physics.simulationMode = SimulationMode.Script; player.Spawn(level.start.pos, level.start.yaw * Mathf.Deg2Rad); player.Restore(); sound.Music(level.music); Net.Loaded(); Lock(false); ui.Show("title"); if (again) { again = false; Begin(false); }
     }
     void OnDestroy() { if (I != this) return; foes.Free(); Fx.Free(); ui.Free(); Dim(0); Destroy(level); }
@@ -32,18 +32,18 @@ public class Run { public float time; public int kills, xp, gold; public bool do
 
     public void Begin(bool fresh)
     {
-        if (fresh) { rpg.Reset(); rpg.Restock(); player.Refresh(); } rpg.world = level.world; player.Spawn(level.start.pos, level.start.yaw * Mathf.Deg2Rad); player.Restore(); player.UpdateCamera(.016f); state = "playing"; Lock(true); input.Swallow(); ui.Show("hud"); ui.Banner(level.title, level.subtitle); foes.Calm(6);
+        if (fresh) { rpg.Reset(); rpg.Restock(); player.Refresh(); } if (!Versus.On) rpg.world = level.world; player.Spawn(level.start.pos, level.start.yaw * Mathf.Deg2Rad); player.Restore(); player.UpdateCamera(.016f); state = "playing"; Lock(true); input.Swallow(); ui.Show("hud"); ui.Banner(Versus.On ? "Duel" : level.title, Versus.On ? level.title : level.subtitle); foes.Calm(6);
     }
-    public void Menu() { rpg.Save(); Net.Leave(); Reload(false, level.world); }
-    /** Goes to a world and starts it; a host takes the party along. */
-    public void Travel(int world) { if (Net.Client) return; Net.Travel(world); Go(world); }
-    public void Go(int world) { if (!Rpg.HasSave) { rpg.Reset(); rpg.Restock(); } rpg.Save(); Reload(true, world); } void Reload(bool play, int world) { again = play; state = "loading"; Time.timeScale = 1; SceneManager.LoadScene(Mathf.Clamp(world, 1, Worlds.Length) - 1); }
+    public void Menu() { rpg.Save(); Net.Leave(); Versus.On = false; Reload(false, level.world); }
+    /** Goes to a world and starts it; a host takes the party along, to climb it or to fight each other there. */
+    public void Travel(int world, bool duel = false) { if (Net.Client) return; Net.Travel(world, duel); Go(world, duel); }
+    public void Go(int world, bool duel = false) { Versus.On = duel; if (!Rpg.HasSave) { rpg.Reset(); rpg.Restock(); } rpg.Save(); Reload(true, world); } void Reload(bool play, int world) { again = play; state = "loading"; Time.timeScale = 1; SceneManager.LoadScene(Mathf.Clamp(world, 1, Worlds.Length) - 1); }
     public void Resume() { if (state is not ("paused" or "panel")) return; panel = null; state = "playing"; Lock(true); input.Swallow(); ui.Show("hud"); }
     public void Pause() { if (state != "playing") return; state = "paused"; Lock(false); ui.Show("pause"); }
     public void Panel(string name) { if (state == "panel" && panel == name) { Resume(); return; } if (state is not ("playing" or "panel")) return; panel = name; state = "panel"; Lock(false); ui.Show(name); }
     public void Respawn() { var c = world.Checkpoint; if (!Net.On) { foes.Respawn(); Fx.Clear(); ui.Boss(null); sound.Music(level.music); } foes.Calm(3); player.Spawn(c?.pos ?? level.start.pos, c != null ? player.respawnYaw : level.start.yaw * Mathf.Deg2Rad); player.Restore(); deadT = 0; state = "paused"; Resume(); }
 
-    public void GearChanged() => player?.Refresh(); public void LevelUp() => player?.LevelUp(); public void PlayerDied() { panel = null; state = "dead"; deadT = player.Down ? 0 : 1.8f; world.quest.Died(); if (player.Down) { Lock(true); ui.Show("hud"); } }
+    public void GearChanged() => player?.Refresh(); public void LevelUp() => player?.LevelUp(); public void PlayerDied() { panel = null; state = "dead"; if (Versus.On) { deadT = 0; Lock(true); ui.Show("hud"); return; } deadT = player.Down ? 0 : 1.8f; world.quest.Died(); if (player.Down) { Lock(true); ui.Show("hud"); } }
     /** A knocked down hero is back on their feet. */
     public void Raised() { lone = deadT = 0; if (state != "dead") return; state = "playing"; Lock(true); input.Swallow(); ui.Show("hud"); }
     /** Knocked down: time runs out unless somebody helps. When the boss is back asleep, the whole party has fallen and this is a death like any other. */
@@ -88,7 +88,7 @@ public class Run { public float time; public int kills, xp, gold; public bool do
         var s = state; if (s is not ("paused" or "panel" or "loading")) time += dt; if (s is "playing" or "panel" or "paused") { if (input.Pressed("pause")) { if (s == "playing") Pause(); else ui.Back(); } else if (input.Pressed("inventory")) Panel("inventory"); else if (input.Pressed("skills")) Panel("skills"); }
         mood?.Update(dt, foes.boss is { alive: true, active: true }); clock = Net.Client ? Net.Clock : clock + (state is "paused" or "panel" or "loading" && !Net.On ? 0 : dt); if (state is "playing" or "dead" || Net.On && state is not ("menu" or "loading") && !Cut)
         {
-            bool busy = state is not ("playing" or "dead"); if (busy) input.Mute(true); if (Live) run.time += dt; phys.Drive(clock, foes.Bodies(player.body)); rpg.Update(dt); Net.rec = Net.On; if (state != "cutscene") player.Update(dt); Net.rec = false; foes.Update(dt); if (busy) input.Mute(false); if (player.fallen) Fallen(dt); if (Live) world.quest.Tick(dt); if (state == "playing") { world.Update(dt); Objective(dt); } if (state is "timing" or "cutscene") cinema.Update(dt); Fx.Update(dt); if (state != "cutscene") player.UpdateCamera(dt);
+            bool busy = state is not ("playing" or "dead") || Versus.Frozen; if (busy) input.Mute(true); if (Live) run.time += dt; phys.Drive(clock, foes.Bodies(player.body)); rpg.Update(dt); Net.rec = Net.On; if (state != "cutscene") player.Update(dt); Net.rec = false; foes.Update(dt); if (busy) input.Mute(false); if (player.fallen) Fallen(dt); if (Live && !Versus.On) world.quest.Tick(dt); if (state == "playing" && !Versus.On) { world.Update(dt); Objective(dt); } if (state is "timing" or "cutscene") cinema.Update(dt); Fx.Update(dt); if (state != "cutscene") player.UpdateCamera(dt);
             if (deadT > 0 && (deadT -= dt) <= 0) { Lock(false); ui.Show("death"); } if (bossDead > 0 && (Live || Net.On && state == "dead") && (bossDead -= dt) <= 0) Complete();
         }
         else if (s is "timing" or "cutscene") { float speed = cinema.Update(dt); Fx.Update(dt * speed); if (state == "timing") player.UpdateCamera(dt); }
