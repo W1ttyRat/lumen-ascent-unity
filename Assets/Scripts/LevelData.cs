@@ -4,6 +4,16 @@ using System; using UnityEngine;
 {
     [Serializable] public struct Solid { public bool box; public Vector3 center, half; public float yaw, radius; public string surface; }
     [Serializable] public struct Climb { public Vector3 center, normal; public float width, height; }
+    /** More company for the enemies: beside every second ordinary one stands another of its own level, a neighbour's kind or its own. The same on every machine, and only added at the end, because quests know spawns by number. */
+    public void Crowd(Phys ph)
+    {
+        static bool Plain(string t) => !Foes.Kinds[t].elite && !Foes.Kinds[t].boss; var all = new System.Collections.Generic.List<Spawn>(spawns); var plain = Array.FindAll(spawns, s => Plain(s.type)); for (int i = 0; i < plain.Length; i++)
+        {
+            if (i % 2 == 1) continue; var s = plain[i]; var kin = plain[(i + 1) % plain.Length]; string type = i % 4 == 0 && kin.level == s.level ? kin.type : s.type; bool near = false; foreach (var q in checkpoints) near |= (q.pos - s.pos).sqrMagnitude < 100; if (near || (start.pos - s.pos).sqrMagnitude < 400 || (merchant.pos - s.pos).sqrMagnitude < 144) continue;
+            for (int k = 0; k < 8; k++) { var p = s.pos + U.Dir(i * 1.7f + k * .8f) * 2.8f; p.y = ph.Ground(p.x, p.z, s.pos.y + 1.2f, .5f); if (Mathf.Abs(p.y - s.pos.y) > .8f || Deadly(p.Up(.05f)) || !ph.Sees(s.pos.Up(1), p.Up(1)) || U.Flat(p, arena) < arenaRadius + 3 && U.Flat(s.pos, arena) > arenaRadius) continue; all.Add(new Spawn { type = type, pos = p, level = s.level, patrol = s.patrol }); break; }
+        }
+        spawns = all.ToArray();
+    }
     [Serializable] public struct Spawn { public string type; public Vector3 pos; public int level; public float patrol; }
     [Serializable] public struct Spot { public Vector3 pos; public float yaw, radius; public int tier; }
     [Serializable] public struct Mover { public int solid; public float period; public Vector3[] track; }

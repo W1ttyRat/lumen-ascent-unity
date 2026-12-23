@@ -15,17 +15,17 @@ public class Run { public float time; public int kills, xp, gold; public bool do
     public LevelData levelData; public Stage stage;
     public static Game I; public static LevelData level; public static Phys phys; public static Player player; public static Foes foes; public static Rpg rpg; public static World world; public static Arena arena; public static Ui ui; public static Sound sound; public static Camera cam; public static Controls input; public static Settings settings; public static Cinema cinema;
     public static string state = "menu"; public static float time, clock; public readonly Run run = new(); public static bool manual; static bool again; public static readonly System.Collections.Generic.List<IHero> heroes = new(); public static readonly string[] Worlds = { "Verdant Hollow", "Frostspire", "Cinder Citadel", "Sunken Necropolis", "Shattered Firmament", "Silken Abyss", "Vermilion Vale", "Gorgon Gardens", "Drowned Athenaeum", "Worldcrown" };
-    /** How much tougher enemies are for a party: a boss has a whole life for every hero, the others 60% more for each friend. */
-    public static float Crowd(bool boss) => boss ? heroes.Count : 1 + .6f * (heroes.Count - 1);
+    /** How much tougher enemies are for a party: a boss has a whole life for every hero and a little more, because different classes help each other, the others 60% more for each friend. */
+    public static float Crowd(bool boss) => boss ? heroes.Count + .15f * (heroes.Count - 1) : 1 + .6f * (heroes.Count - 1);
     /** Does the world go on? With friends it does not wait for menus. */
     public static bool Live => state == "playing" || Net.On && state is "panel" or "paused" or "timing"; bool seenBoss; float deadT, bossDead, objT; string panel; ColorAdjustments look; float exposure; Mood mood;
 
     void Awake()
     {
-        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-GB"); I = this; time = 0; state = "menu"; level = levelData; settings ??= Settings.Load(); cam = Camera.main; input = new Controls(); phys = new Phys(level); rpg = new Rpg(); if (Rpg.HasSave) rpg.Load(); sound = new Sound(); ui = new Ui(); Fx.Init(); player = new Player(); heroes.Clear(); heroes.Add(player); arena = new Arena(level); foes = new Foes(level); world = new World(level); cinema = new Cinema(); if (!Net.Client) foes.SpawnLevel();
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-GB"); I = this; time = 0; state = "menu"; level = Instantiate(levelData); settings ??= Settings.Load(); cam = Camera.main; input = new Controls(); phys = new Phys(level); level.Crowd(phys); rpg = new Rpg(); if (Rpg.HasSave) rpg.Load(); sound = new Sound(); ui = new Ui(); Fx.Init(); player = new Player(); heroes.Clear(); heroes.Add(player); arena = new Arena(level); foes = new Foes(level); world = new World(level); cinema = new Cinema(); if (!Net.Client) foes.SpawnLevel();
         foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None)) if (v.profile.TryGet(out look)) { exposure = look.postExposure.value; mood = new Mood(stage, v.profile); } settings.Apply(); sound.Volumes(); Physics.simulationMode = SimulationMode.Script; player.Spawn(level.start.pos, level.start.yaw * Mathf.Deg2Rad); player.Restore(); sound.Music(level.music); Net.Loaded(); Lock(false); ui.Show("title"); if (again) { again = false; Begin(false); }
     }
-    void OnDestroy() { if (I != this) return; foes.Free(); Fx.Free(); ui.Free(); Dim(0); }
+    void OnDestroy() { if (I != this) return; foes.Free(); Fx.Free(); ui.Free(); Dim(0); Destroy(level); }
     /** Darkens the picture, for the executions. */
     public void Dim(float k) { if (look) look.postExposure.value = exposure + Mathf.Log(Mathf.Max(.02f, 1 - k), 2); }
     static bool locked; static void Lock(bool on) { locked = on; Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !on; }

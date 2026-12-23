@@ -6,7 +6,7 @@ public static partial class Net
     enum M : byte { Hello, Welcome, Refuse, Players, Travel, Ready, Burst, Sound, Warn, WarnOff, Shot, ShotEnd, Shake, Text, Bolt, Move, Look, Quest, Boon, Raise, Reset, Foe, Gone, Act, Killed, Spike, Spill, Wave, Judge, Spare, Arm, Rush, Errand, Rock, Scene, Votes, Cut, Mimics, Taken, Lay, Gift, Hit, Status, Taunt, Finish, Struck, Vote, Claim, Drop, Give }
     /** One player of the party. The host has a line to everyone, the others only to the host. */
     public class Peer { public byte id; public string name = "Traveller"; public NetworkConnection line; public bool wired, joined, ready; public float age, closing; public readonly Queue<byte[]> queue = new(); public Friend hero; public byte[] look; }
-    const int Version = 5, Packet = 1100; public const int MaxPlayers = 4; const float Beat = 1 / 30f; public const float Glide = .045f; // Glide: how long a friend's screen takes to reach the newest place
+    const int Version = 6, Packet = 1100; public const int MaxPlayers = 4; const float Beat = 1 / 30f; public const float Glide = .045f; // Glide: how long a friend's screen takes to reach the newest place
 
     public static bool Host, Client; public static bool On => Host || Client; public static float Clock; public static byte Me; public static readonly List<Peer> peers = new();
     /** While true, everything seen and heard on this machine is passed on to the friends. */
@@ -103,7 +103,7 @@ public static partial class Net
             case M.Lay: { int i = r.ReadUInt16(); var p = r.V(); var it = Game.rpg.Parse(r.ReadString()); if (it != null) Game.world.Put(i, it, p); break; }
             case M.Gift: { string name = Of(r.ReadByte())?.name ?? "A friend"; var it = Game.rpg.Parse(r.ReadString()); if (it != null) Receive(name, it); break; }
             // the host decides what these do
-            case M.Hit: { var e = FoeOf(r); float a = Mathf.Clamp(r.F(1e7f), 0, 1e6f), poise = r.F(9999); var o = new Blow { knock = r.F(99), dir = r.V() }; bool bl = r.ReadBoolean(); if (e == null) break; rec = true; e.model.Flash(); e.model.motion.Jolt(o.dir, .8f); F.Take(e, a, poise, o, bl); break; }
+            case M.Hit: { var e = FoeOf(r); float a = Mathf.Clamp(r.F(1e7f), 0, 1e6f), poise = r.F(9999); var o = new Blow { knock = r.F(99), dir = r.V() }; bool bl = r.ReadBoolean(); if (r.ReadBoolean()) o.kind = "heavy"; if (e == null || from.hero == null) break; rec = true; e.model.Flash(); e.model.motion.Jolt(o.dir, .8f); F.Take(e, a, poise, o, bl, Rpg.Holder(from.hero.Kind)); break; }
             case M.Status: { var e = FoeOf(r); bool fire = r.ReadBoolean(); float a = Mathf.Clamp(r.F(1e7f), 0, 1e6f); rec = true; if (e != null) F.Status(e, fire, a, r.ReadBoolean()); break; }
             case M.Taunt: { float R = Mathf.Clamp(r.F(99), 0, 20), sec = Mathf.Clamp(r.F(99), 0, 12); if (from.hero != null) F.Taunt(from.hero, R, sec); break; }
             case M.Claim: { int k = r.ReadByte(), i = r.ReadUInt16(); Game.world.Grant(k, i, who, Mathf.Clamp(r.ReadByte(), 1, 60)); break; }
@@ -184,7 +184,7 @@ public static partial class Net
     /** This enemy runs down whoever stands in its way. */
     public static void Rush(Foe e, float half, float mult, bool heavy, float knock) { if (!About(e, M.Rush)) return; w.Write(half); w.Write(mult); w.Write(heavy); w.Write(knock); Send(); }
     // guests only
-    public static void Hit(Foe e, float amount, float poise, Blow o, bool blocked) { New(M.Hit).Write((ushort)e.id); w.Write(amount); w.Write(poise); w.Write(o.knock); w.Put(o.dir); w.Write(blocked); Send(); }
+    public static void Hit(Foe e, float amount, float poise, Blow o, bool blocked) { New(M.Hit).Write((ushort)e.id); w.Write(amount); w.Write(poise); w.Write(o.knock); w.Put(o.dir); w.Write(blocked); w.Write(o.kind == "heavy"); Send(); }
     public static void Taunt(float r, float sec) { New(M.Taunt).Write(r); w.Write(sec); Send(); }
     public static void Status(Foe e, bool fire, float amount, bool fin) { New(M.Status).Write((ushort)e.id); w.Write(fire); w.Write(amount); w.Write(fin); Send(); }
     /** What came of a blow against this machine's hero, see Foes.Heard. */
