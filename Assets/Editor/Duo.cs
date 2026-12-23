@@ -53,6 +53,18 @@ public static class Duo
         if (host) yield return Fall(); yield return Until("the whole party has fallen", () => !P.fallen && F.boss is { active: false }, 15); yield return For(1.2f); yield return Shot("wiped"); Game.I.Respawn(); Ok("both can start again", P.alive); yield return Until("both are back", () => Mate.alive, 8, Live); yield return Meet("again");
         Put(Game.level.Gate, F.boss.pos); yield return Until("the boss wakes again", () => F.boss is { active: true, hidden: false }, 15, Live); yield return For(3, Live); yield return Meet("second try");
     }
+    /** A Stoneheart and a Lanternkeeper: taunts, healing, shields, circles and a raised friend reach the other machine. */
+    static IEnumerator Gifts()
+    {
+        if (host) Game.I.Travel(1); yield return Until("playing", () => Game.state == "playing", 60); var g = Game.rpg; g.Become(host ? "stoneheart" : "lanternkeeper"); P.Refresh(); Game.input.fake = true; yield return Until("the friend is here", () => Mate != null, 30); while (g.level < 24) g.AddXp(9000); g.AddGold(900000); foreach (var a in g.cls.abilities) for (int i = 0; i < 3; i++) g.Upgrade(a.id); P.Restore(); yield return Until("same enemies", () => F.list.Count == Game.level.spawns.Length + 1 && F.boss != null, 5); yield return Until("the friend's class is known", () => Rpg.Holder(Mate.Kind).id == (host ? "lanternkeeper" : "stoneheart"));
+        var e = F.list.First(x => x.type == "goblin"); var at = e.home; Put(at + new Vector3(host ? 2.5f : -2.5f, 0, 2.5f), at); yield return Meet("classes"); yield return For(1, Live);
+        IEnumerator Use(int n) { P.energy = P.maxEnergy; Game.input.Tap("ability" + n); yield return For(.6f); }
+        if (host) { yield return Use(1); Ok("the guard's shout holds the enemy", e.dare == P); yield return For(.3f); e.dareT = 0; } yield return Meet("shouted"); if (!host) F.Taunt(P, 20, 5); else yield return Until("a friend's shout reaches this machine", () => F.list.Exists(x => x.dare == (IHero)Mate), 5, Live); yield return Meet("dared");
+        P.hp = Mathf.Round(P.maxHp * .4f); float had = P.hp; yield return Meet("hurt"); if (host) yield return Until("the healer's light reaches the friend", () => P.hp > had + P.maxHp * .12f, 6); else { yield return Use(1); Ok("and the healer", P.hp > had); } yield return Shot("mended"); yield return Meet("mended");
+        if (host) yield return Use(3); else yield return Until("the friend's dome covers this hero", () => P.Guarded, 6, Live); Ok("the dome stands", P.Circles > 0); yield return Shot("dome"); yield return Meet("dome"); yield return For(9, Live); Ok("and ends", P.Circles == 0); if (!host) yield return Use(3); else yield return Until("the friend's sanctuary stands here too", () => P.Circles > 0, 6, Live); yield return Shot("sanctuary"); yield return Meet("sanctuary"); yield return For(11, Live);
+        Put(Game.level.Gate + (host ? Vector3.right : Vector3.left) * 1.5f, F.boss.pos); yield return Until("the entrance", () => Game.state == "cutscene", 20, Live); Game.input.Tap("jump"); yield return Until("the boss wakes", () => Game.state == "playing" && F.boss is { active: true, hidden: false }, 25, () => { Live(); if (Game.state == "cutscene") Game.input.Tap("jump"); }); yield return Shot("boss"); yield return Meet("boss");
+        if (host) { yield return Fall(); Mark("host-down"); yield return Until("the second dawn raises this hero", () => P.alive && !P.Down, 12); Ok("with full life and a shield", P.hp > P.maxHp * .5f); } else { yield return Until("the friend is down", () => File.Exists($"{Dir}/host-down") && Mate.Down, 20, Live); Put(Game.level.Gate, F.boss.pos); yield return Use(4); } yield return Shot("dawn"); yield return Meet("dawn");
+    }
     static bool host => who == "host"; static Friend Mate => Game.heroes.OfType<Friend>().FirstOrDefault();
 
     public static IEnumerator Play(bool first)
@@ -83,6 +95,7 @@ public static class Duo
     /** A later world for two: the same enemies, the errand shared, every attack of every boss seen by both, and the last blow. */
     static IEnumerator Later(bool first, int w)
     {
+        if (w == 0) { yield return Gifts(); yield break; }
         if (host) Game.I.Travel(w); yield return Until("playing", () => Game.level.world == w && Game.state == "playing", 60); Game.input.fake = true; yield return Until("the friend is here", () => Mate != null, 30); yield return Meet("world " + w); while (Game.rpg.level < 28) Game.rpg.AddXp(5000); while (Game.rpg.points > 0) Game.rpg.SpendPoint(1); Bot.Dress(28); P.Restore(); yield return Until("same enemies", () => F.list.Count(x => !x.summoned) == Game.level.spawns.Length + 1 && F.boss != null, 5);
         var q = Game.world.quest; var kind = Game.level.task?.name is { Length: > 0 } ? Game.level.task.kind : ""; Net.alone = true;
         if (kind == "chase") { if (!host) Put(Game.level.petals[0] + Vector3.right * 2, Game.level.petals[0]); yield return Until("the page flies for both", () => q.State > 0, 15, Live); }

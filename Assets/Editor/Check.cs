@@ -2,13 +2,13 @@
 using System; using System.Collections; using System.Collections.Generic; using System.IO; using System.Linq; using UnityEditor; using UnityEditor.SceneManagement; using UnityEngine; using UnityEngine.Rendering; using UnityEngine.Rendering.Universal; using UnityEngine.UIElements;
 public static class Check
 {
-    static string Arg(string k) { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, k); return i < 0 ? null : a[i + 1]; } static string Mode => Arg("-check"); static readonly string W = "w" + (Arg("-world") ?? "1") + "-";
+    static string Arg(string k) { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, k); return i < 0 ? null : a[i + 1]; } static string Mode => Arg("-check"); public static string Hero => Arg("-hero"); static readonly string W = "w" + (Arg("-world") ?? "1") + "-";
     static readonly Stack<IEnumerator> run = new(); static RenderTexture rt, uiRt; static int errors, n; static double began;
     public static void Run() { EditorSceneManager.OpenScene(EditorBuildSettings.scenes[int.Parse(Arg("-world") ?? "1") - 1].path); EditorApplication.isPlaying = true; }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)] static void Before()
     {
         if (Mode == null) return; Game.manual = true; Rpg.test = true; Application.runInBackground = true; Application.logMessageReceived += (m, st, t) => { if (t is LogType.Error or LogType.Exception or LogType.Assert && !st.Contains("UnityEditor.Search") && ++errors < 12) Say("ERROR " + m.Split('\n')[0] + " @ " + string.Join(" < ", st.Split('\n').Where(x => x.Contains("Assets/Scripts")).Take(3).Select(x => x[(x.IndexOf("(at ") + 4)..].Trim(')')))); };
-        Directory.CreateDirectory("Shots"); var p = Resources.Load<PanelSettings>("Ui/Panel"); uiRt = new RenderTexture(1600, 900, 24); p.targetTexture = uiRt; p.clearColor = true; p.colorClearValue = Color.clear; rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); began = EditorApplication.timeSinceStartup; run.Push(Mode switch { "bot" => Bot.Play(), "host" or "guest" => Duo.Play(Mode == "host"), "text" => Letters(), "pack" => Pack(), "motion" => Moves(), "looks" => Looks(), _ => Tour() }); EditorApplication.update += Tick;
+        Directory.CreateDirectory("Shots"); var p = Resources.Load<PanelSettings>("Ui/Panel"); uiRt = new RenderTexture(1600, 900, 24); p.targetTexture = uiRt; p.clearColor = true; p.colorClearValue = Color.clear; rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); began = EditorApplication.timeSinceStartup; run.Push(Mode switch { "bot" => Bot.Play(), "host" or "guest" => Duo.Play(Mode == "host"), "text" => Letters(), "pack" => Pack(), "motion" => Moves(), "classes" => Classes(), _ => Tour() }); EditorApplication.update += Tick;
     }
     public static void Say(string s) => Debug.Log($"LUMEN {s}");
     static void Tick()
@@ -74,28 +74,36 @@ public static class Check
         var h = new List<Color32[]>(); Go(Game.level.start.pos, Game.level.start.pos + Vector3.forward * 5); Steps(.4f); foreach (var tap in new[] { "attack", "attack", "attack" }) { Game.input.Tap(tap); Game.I.Step(.016f); for (int i = 0; i < 3; i++) { Steps(.1f); yield return Shoot(h, P.pos.Up(1) + Vector3.Cross(Vector3.up, U.Dir(P.yaw)) * 4.4f, P.pos.Up(1)); } } Strip(h, "hero");
         var b = F.boss; Go(Game.level.Gate, b.pos); for (int i = 0; i < 1500 && !b.active || Game.state == "cutscene"; i++) { Game.input.Tap("jump"); Steps(.016f); } Steps(2); Game.ui.Show(null); foreach (var a in F.Attacks.Take(3)) { P.hp = P.maxHp; var s = new List<Color32[]>(); F.Force(a); for (int i = 0; i < 8; i++) { yield return Shoot(s, b.Mid + Vector3.Cross(Vector3.up, U.Dir(b.vyaw)) * (b.height * 1.6f + 3), b.Mid); Steps(.2f); } Strip(s, "boss-" + a); }
     }
-    /** The same frames with other light and colour, to choose a look from. */
-    static IEnumerator Looks()
+    static void Ok(string what, bool ok) { if (ok) Say("ok, " + what); else Debug.LogError("WRONG, " + what); }
+    /** Every class: takes each of its weapons and abilities to an enemy, plain and fully upgraded, and checks that they do what they promise. */
+    static IEnumerator Classes()
     {
-        var P = Game.player; var F = Game.foes; Game.input.fake = true; Steps(.5f); yield return Wait(1); Game.I.Begin(true); Steps(2);
-        var vol = UnityEngine.Object.FindAnyObjectByType<Volume>(); var st = UnityEngine.Object.FindAnyObjectByType<Stage>(); var plain = vol.profile; float sun = st.sun.intensity, hemi = st.hemi, env = st.env, fog = st.fogDensity, rays = st.rays; var sunCol = st.sun.color;
-        var ao = AssetDatabase.LoadAllAssetsAtPath("Assets/Settings/Renderer.asset").OfType<ScriptableRendererFeature>().First(x => x.name == "Ambient occlusion"); var so = new SerializedObject(ao); var ai = so.FindProperty("m_Settings.Intensity"); var ar = so.FindProperty("m_Settings.Radius"); float ai0 = ai.floatValue, ar0 = ar.floatValue;
-        IEnumerator All(string scene)
+        var P = Game.player; var F = Game.foes; var g = Game.rpg; Game.input.fake = true; Steps(.5f); yield return Wait(1); Game.ui.Show("classes"); yield return Wait(.4f); yield return Snap("classes"); foreach (var k in Rpg.Classes) { Ok($"{k.name} has 15 skills in three branches and four abilities", k.skills.Length == 15 && k.branches.All(x => k.skills.Count(s => s.branch == x.id) == 5) && k.abilities.Length == 4); Ok($"icons of {k.name}", k.kinds.Concat(k.abilities.Select(a => a.icon)).Concat(k.skills.Select(s => s.icon)).Append(k.icon).All(x => Resources.Load<Texture2D>("Icons/" + x))); }
+        Game.I.Begin(true); while (g.level < 24) g.AddXp(9000); g.AddGold(900000); var spot = F.list.First(x => !x.isBoss && x.alive); var home = spot.pos; float away = spot.yaw; for (int i = 0; i < 24 && (Game.phys.Ray(home.Up(1), U.Dir(away), 9).any || Mathf.Abs(Game.phys.Ground(home.x + Mathf.Sin(away) * 7, home.z + Mathf.Cos(away) * 7, home.y + 3) - home.y) > 1.2f); i++) away += U.Tau / 24; /* no wall in between */ foreach (var e in F.list) if (e != spot && !e.isBoss) e.hp = 0; F.list.RemoveAll(x => x != spot && !x.isBoss);
+        void Face(float d) { spot.hp = spot.maxHp = 1e7f; spot.chillT = 0; spot.pos = home; Go(home + U.Dir(away) * d, home); P.Restore(); P.hp = P.maxHp; P.energy = P.maxEnergy; Steps(.3f); }
+        foreach (var k in Rpg.Classes.Where(x => Hero == null || x.id == Hero))
         {
-            foreach (var look in new[] { "now", "A", "B", "C" })
+            g.Become(k.id); Ok($"now a {k.name} with a {g.Worn("weapon").kind}, {P.maxHp:0} life, {P.maxEnergy:0} energy", g.cls == k && k.kinds.Contains(g.Worn("weapon").kind) && g.Sum("life") == 0); int cut = 0; for (int i = 0; i < 300; i++) if (!g.Fits(g.Roll(20, "chest", true, "weapon"))) cut++; Ok("only finds weapons that fit", cut == 0);
+            var show = new List<Color32[]>(); IEnumerator Pose(float turn) { yield return Shoot(show, P.pos.Up(1.3f) + U.Dir(P.yaw + turn) * 3.1f, P.pos.Up(1.02f)); }
+            Go(Game.level.start.pos, Game.level.start.pos + Vector3.forward * 9); Steps(1.5f); yield return Pose(.4f); yield return Pose(2.8f); foreach (string keep in new[] { "", "sprint" }) { Game.input.move = Vector2.up; for (int i = 0; i < 50; i++) { P.camYaw = 0; if (keep != "") Game.input.Hold(keep); Game.I.Step(.016f); } yield return Pose(1.5f); Game.input.move = Vector2.zero; Steps(.8f); } Game.input.Tap("dodge"); Game.I.Step(.016f); Steps(.25f); yield return Pose(.7f); Steps(1); Strip(show, "look");
+            foreach (var kind in k.kinds)
             {
-                var p = UnityEngine.Object.Instantiate(plain); p.components.Clear(); foreach (var c in plain.components) p.components.Add(UnityEngine.Object.Instantiate(c)); vol.profile = p; T Get<T>() where T : VolumeComponent => p.TryGet(out T x) ? x : p.Add<T>(true); var ca = Get<ColorAdjustments>(); var bl = Get<Bloom>(); var vg = Get<Vignette>();
-                st.sun.intensity = sun; st.sun.color = sunCol; st.hemi = hemi; st.env = env; st.fogDensity = fog; st.rays = rays; float a = ai0, r = ar0;
-                void Tone(Color shadow, Color light) { var t = p.Add<SplitToning>(true); t.shadows.value = shadow; t.highlights.value = light; t.balance.value = 0; }
-                if (look == "A") { st.sun.intensity = sun * 1.5f; st.sun.color = sunCol * new Color(1, .86f, .68f); st.hemi = hemi * .6f; st.env = env * .75f; st.rays = rays * 1.5f; a = ai0 * 1.8f; r = Mathf.Max(ar0, .5f); ca.contrast.value += 16; ca.saturation.value -= 4; vg.intensity.value = .32f; Tone(new Color(.36f, .47f, .56f), new Color(.6f, .52f, .42f)); }
-                if (look == "B") { st.sun.intensity = sun * 1.35f; st.sun.color = Color.Lerp(sunCol, Color.white, .4f); st.hemi = hemi * .75f; st.env = env * .85f; st.fogDensity = fog * 1.7f; a = ai0 * 2; r = Mathf.Max(ar0, .6f); ca.saturation.value -= 26; ca.contrast.value += 8; bl.intensity.value *= .45f; vg.intensity.value = .12f; var g = p.Add<FilmGrain>(true); g.intensity.value = .15f; }
-                if (look == "C") { st.hemi = hemi * .8f; st.sun.intensity = sun * 1.15f; st.rays = rays * 1.8f; bl.intensity.value = bl.intensity.value * 2 + .3f; bl.threshold.value = .85f; ca.saturation.value += 22; ca.contrast.value += 10; Tone(new Color(.42f, .4f, .62f), new Color(.55f, .53f, .45f)); }
-                ai.floatValue = a; ar.floatValue = r; so.ApplyModifiedPropertiesWithoutUndo(); ao.Create(); st.Apply(); for (int i = 0; i < 4; i++) yield return null; var shot = Grab(rt); File.WriteAllBytes($"Shots/{W}look-{scene}-{look}.png", shot.EncodeToPNG()); UnityEngine.Object.Destroy(shot);
+                Item it = null; for (int i = 0; i < 5; i++) { it = g.Roll(20, "chest", true, "weapon", 3, kind, null); it.element = null; } g.Add(it, true); g.Equip(it); Ok($"holds the {kind}", g.Worn("weapon") == it); var h = new List<Color32[]>(); bool far = Rpg.Weapons[kind].shot != null; Face(far ? 7 : 2.1f); float hp = spot.hp, life = P.hp = P.maxHp * .5f; float t = 0; for (int i = 0; i < 24; i++) { if (i % 2 == 0) { Game.input.Tap("attack"); Game.I.Step(.016f); } P.camYaw = P.yaw; Steps(.1f); t += .1f; if (i % 4 == 1) yield return Shoot(h, P.pos.Up(1.2f) + Vector3.Cross(Vector3.up, U.Dir(P.yaw)) * 3.6f + U.Dir(P.yaw) * 1.6f, P.pos.Up(1) + U.Dir(P.yaw) * .5f); }
+                Strip(h, kind); Ok($"{kind}: {(hp - spot.hp) / t / g.st[0]:0.00} of attack a second", spot.hp < hp); Steps(1); if (Rpg.Weapons[kind].mend > 0) Ok("and it heals", P.hp > life);
             }
-            vol.profile = plain; st.sun.intensity = sun; st.sun.color = sunCol; st.hemi = hemi; st.env = env; st.fogDensity = fog; st.rays = rays; ai.floatValue = ai0; ar.floatValue = ar0; so.ApplyModifiedPropertiesWithoutUndo(); st.Apply();
+            for (int full = 0; full < 2; full++)
+            {
+                if (full == 1) { foreach (var a in k.abilities) for (int i = 0; i < 3; i++) Ok($"{a.id} rank {i + 1}", g.Upgrade(a.id)); for (int turn = 0; turn < 5; turn++) foreach (var s in k.skills) while (g.Learn(s.id)) { } Ok($"skills learned, {g.skills.Count(s => s.rank > 0)} of 15", g.skills.Sum(s => s.rank) == 23); }
+                for (int i = 0; i < 4; i++)
+                {
+                    var a = k.abilities[i]; float d = a.id is "nova" or "challenge" or "stillness" or "mend" or "blink" ? 2.2f : 7; Face(d); P.hp = Mathf.Round(P.maxHp * .4f); float hp = spot.hp, life = P.hp, energy = P.energy; var at = P.pos; Game.input.Tap("ability" + (i + 1)); Game.I.Step(.016f); Steps(.5f); yield return Snap($"{a.id}{full}"); Ok($"{a.id} cost {a.cost}", P.energy < energy - a.cost * .5f || P.Guarded); Steps(1.2f); bool circle = P.Circles > 0, guard = P.Guarded; if (a.id is "comet" or "dome" or "sanctuary" or "mountain" or "starfall") yield return Snap($"{a.id}{full}-late"); Steps(1.8f);
+                    bool fine = a.id switch { "aegis" => P.shield > 0, "challenge" => spot.dare == P && guard, "dome" => circle && guard, "sanctuary" => circle && P.hp > life, "mend" => P.hp > life + P.maxHp * .1f, "dawn" => P.shield > P.maxHp * .15f, "blink" => U.Flat(P.pos, at) > 3 && spot.hp < hp, _ => spot.hp < hp }; Ok($"{a.id}{(full == 1 ? " with every upgrade" : "")}: {(hp - spot.hp) / g.st[0]:0.0} of attack, life {life:0} to {P.hp:0}, shield {P.shield:0}", fine); Steps(6);
+                }
+            }
+            Game.I.Panel("skills"); yield return Wait(.4f); yield return Snap("skills-" + k.id); Game.I.Resume();
         }
-        yield return All("start"); var e = F.list.First(x => !x.isBoss && x.alive); Go(e.pos + U.Dir(e.yaw) * 3.2f, e.pos); P.hp = 9000; Steps(1.4f); Game.input.Tap("attack"); Game.I.Step(.016f); Steps(.2f); yield return All("fight");
-        var b = F.boss; Go(Game.level.Gate, b.pos); for (int i = 0; i < 1500 && !b.active || Game.state == "cutscene"; i++) { Game.input.Tap("jump"); Steps(.016f); } Steps(1.5f); F.Force(F.Attacks.First()); Steps(.5f); yield return All("boss");
+        if (Hero is not (null or "dawnblade")) yield break; g.Become("starweaver"); Ok("a new class starts without skills", g.skills.All(x => x.rank == 0)); g.Become("dawnblade"); Ok("the first class remembers its skills and upgrades", g.skills.Sum(s => s.rank) == 23 && Rpg.abilities["wave"].rank == 3 && Rpg.abilities["comet"].rank == 0); Ok("and its weapon", g.Fits(g.Worn("weapon"))); g.Become("starweaver"); var alien = g.Roll(20, "chest", true, "weapon"); g.Become("dawnblade"); g.Add(alien, true); var worn = g.Worn("weapon"); g.Equip(alien); Ok("a foreign weapon stays in the pack", g.Worn("weapon") == worn && g.pack.Contains(alien)); Game.I.Panel("inventory"); yield return Wait(.4f); yield return Snap("pack"); Game.I.Resume();
+        var b = F.boss; Go(Game.level.Gate, b.pos); for (int i = 0; i < 1500 && !b.active || Game.state == "cutscene"; i++) { Game.input.Tap("jump"); Steps(.016f); } Steps(3); yield return Snap("bosslook");
     }
     static IEnumerator Tour()
     {
@@ -122,7 +130,7 @@ public static class Bot
     static void Frame(Vector3? to, bool attack = false, bool jump = false, bool sprint = false)
     {
         var inp = Game.input; inp.Read(); inp.move = Vector2.zero; if (to is { } q) { var d = (q - P.pos).Y(0); P.camYaw = U.Yaw(d); inp.move = Vector2.up * Mathf.Min(1, d.magnitude * 1.5f); }
-        if (attack && (int)(t * 60) % 9 == 0) inp.Tap("attack"); if (jump) inp.Tap("jump"); if (sprint) inp.Hold("sprint"); if (P.alive && P.hp < P.maxHp * .6f) { P.hp = P.maxHp; saves++; } t += Dt; Game.I.Step(Dt);
+        if (attack && (int)(t * 60) % 9 == 0) inp.Tap("attack"); if (attack && Check.Hero != null && (int)(t * 60) % 90 == 0) inp.Tap("ability" + (1 + (int)(t * 60) / 90 % 4)); if (jump) inp.Tap("jump"); if (sprint) inp.Hold("sprint"); if (P.alive && P.hp < P.maxHp * .6f) { P.hp = P.maxHp; saves++; } t += Dt; Game.I.Step(Dt);
     }
     /** Puts on a full set of good gear for a level. */
     public static void Dress(int lvl) { foreach (var s in Rpg.Slots) { Item best = null; for (int tries = 0; tries < 60 && best == null; tries++) { var it = Game.rpg.Roll(lvl, "chest", true); if (it.slot == s && it.rarity > 1) best = it; } if (best != null) { Game.rpg.Add(best, true); Game.rpg.Equip(best); } } }
@@ -134,7 +142,7 @@ public static class Bot
         float start = t, stuck = 0, side = 0, fought = 0; float floor = Mathf.Min(P.pos.y, to.y); var last = P.pos; int k = 0;
         while (!(done?.Invoke() ?? At(to, near)))
         {
-            if (Game.state == "dead") { yield return Revive(); yield return Along(Near(to)); start = t; continue; } if (Game.state != "playing") yield break; if (t - start - fought > 60) { Debug.LogError($"stuck on the way to {what}: at {P.pos}, wanted {to}, next to " + string.Join("; ", F.list.Where(x => Vector3.Distance(x.pos, P.pos) < 4).Select(x => $"{x.type} {x.state} {x.hp:0}/{x.maxHp:0} {x.pos} home {x.home} alive {x.alive}"))); P.Spawn(to.Up(.3f), P.yaw); yield break; }
+            if (Game.state == "dead") { yield return Revive(); yield return Along(Near(to)); start = t; continue; } if (Game.state != "playing") yield break; if (t - start - fought > 60) { Debug.LogError($"stuck on the way to {what}: at {P.pos}, wanted {to}, climbing {P.Climbing}, attacking {P.Attacking}, stamina {P.stamina:0}, ground {P.onGround}, speed {P.body.vel}, holds {Game.input.move}, next to " + string.Join("; ", F.list.Where(x => Vector3.Distance(x.pos, P.pos) < 4).Select(x => $"{x.type} {x.state} {x.hp:0}/{x.maxHp:0} {x.pos} home {x.home} alive {x.alive}"))); P.Spawn(to.Up(.3f), P.yaw); yield break; }
             if (P.body.onGround && P.pos.y < floor - 4 && !P.Climbing && fallen++ < 25) { Check.Say($"fell on the way to {what}"); int goal = Near(to), i = goal; while (i > 0 && Game.level.path[i].y > P.pos.y + 1.5f) i--; for (; i <= goal; i++) yield return Go(Game.level.path[i], 1, "path point " + i); start = t; fought = 0; last = P.pos; floor = Mathf.Min(P.pos.y, to.y); continue; }
             if ((P.pos - last).sqrMagnitude > 64) { last = P.pos; yield return Along(Near(to)); start = t; fought = 0; continue; } // fell and was put back
             var e = P.Climbing ? null : Threat(); if (e != null && fought < 90) { fought += Dt; Frame(e.pos, true); }
@@ -159,7 +167,7 @@ public static class Bot
     }
     public static IEnumerator Play()
     {
-        var g = Game.I; var q = Game.world.quest; Game.input.fake = true; g.Begin(true); int lvl = new[] { 1, 1, 5, 9, 13, 16, 19, 22, 25, 28, 30 }[Game.level.world]; while (Game.rpg.level < lvl) Game.rpg.AddXp(100); while (Game.rpg.points > 0) Game.rpg.SpendPoint(Game.rpg.points % 2); if (lvl > 1) Dress(lvl); P.Restore(); for (int i = 0; i < 240; i++) Frame(null); yield return null;
+        var g = Game.I; var q = Game.world.quest; Game.input.fake = true; if (Check.Hero != null) Game.rpg.Become(Check.Hero); g.Begin(true); int lvl = new[] { 1, 1, 5, 9, 13, 16, 19, 22, 25, 28, 30 }[Game.level.world]; while (Game.rpg.level < lvl) Game.rpg.AddXp(100); while (Game.rpg.points > 0) Game.rpg.SpendPoint(Game.rpg.points % 2); if (lvl > 1) Dress(lvl); P.Restore(); for (int i = 0; i < 240; i++) Frame(null); yield return null;
         var task = Game.level.task; bool quest = !string.IsNullOrEmpty(task?.name);
         if (!quest) { } else if (task.kind == "relay") foreach (var m in Game.level.petals) // one flame at a time
         {
