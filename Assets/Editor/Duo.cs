@@ -16,7 +16,7 @@ public static class Duo
     {
         Codes(); who = host ? "host" : "guest"; Game.manual = false; Application.targetFrameRate = 60; Net.alone = true; Net.Name = host ? "Ada" : "Bo"; string file = Dir + "/code"; Game.input.fake = true; yield return For(1);
         if (host) { Ok("lobby open", Net.Create()); File.WriteAllText(file + ".tmp", Net.code); File.Move(file + ".tmp", file); } else { yield return Until("an invite code", () => File.Exists(file), 60); Ok("a wrong code is refused", !Net.Join("ABCD-EFGH")); Ok("the code is read", Net.Join(File.ReadAllText(file))); }
-        yield return Until("two names in the lobby", () => Net.Names().Count() == 2, 60); Game.ui.Show("friends"); yield return Shot("lobby"); yield return Meet("lobby"); if (host) Game.I.Travel(1); yield return Until("playing", () => Game.state == "playing", 40); Game.input.fake = true; yield return Until("the friend is here", () => Mate != null, 30); yield return Meet("world 1");
+        yield return Until("two names in the lobby", () => Net.Names().Count() == 2, 60); Game.ui.Show("friends"); yield return Shot("lobby"); yield return Meet("lobby"); if (Environment.GetCommandLineArgs() is var line && Array.IndexOf(line, "-later") is > 0 and var arg) { yield return Later(host, int.Parse(line[arg + 1])); yield break; } if (host) Game.I.Travel(1); yield return Until("playing", () => Game.state == "playing", 40); Game.input.fake = true; yield return Until("the friend is here", () => Mate != null, 30); yield return Meet("world 1");
 
         // an ordinary enemy, hit by the guest
         Ok("same enemies", F.list.Count == Game.level.spawns.Length + 1 && F.boss != null); var e = F.list.First(x => x.type == "goblin"); int id = e.id; if (host) Put(e.pos + Vector3.forward * 5, e.pos); else { yield return For(1); Put(e.pos + Vector3.back * 1.5f, e.pos); } yield return For(1.5f, Live); int xp = Game.rpg.xp + Game.rpg.level * 100000; yield return Shot("goblin");
@@ -36,6 +36,25 @@ public static class Duo
         // on to the next world, then the guest leaves
         if (host) Game.I.Travel(2); yield return Until("in world 2", () => Game.level.world == 2 && Game.state == "playing", 40); Game.input.fake = true; yield return Until("the friend came along", () => Mate != null, 30); Ok("enemies of world 2", F.list.Count == Game.level.spawns.Length + 1); yield return Meet("world 2"); if (host) yield return Until("the host died", () => !P.alive, 5, () => P.TakeDamage(1e6f, null)); else yield return Until("the friend is seen dying", () => !Mate.alive, 6); yield return Meet("death"); if (host) { Game.I.Respawn(); Ok("and rises", P.alive); } else yield return Until("and rising", () => Mate.alive, 6); yield return Shot("world2"); yield return Meet("rise");
         if (!host) { Game.I.Menu(); yield return Until("back at the title", () => Game.state == "menu" && !Net.On, 20); } else { yield return Until("the friend left", () => Mate == null && Game.heroes.Count == 1, 25); Ok("the host plays on", Game.state == "playing"); } PlayerPrefs.DeleteKey("name");
+    }
+    /** A later world for two: the same enemies, the errand shared, every attack of every boss seen by both, and the last blow. */
+    static IEnumerator Later(bool host, int w)
+    {
+        if (host) Game.I.Travel(w); yield return Until("playing", () => Game.level.world == w && Game.state == "playing", 60); Game.input.fake = true; yield return Until("the friend is here", () => Mate != null, 30); yield return Meet("world " + w); while (Game.rpg.level < 28) Game.rpg.AddXp(5000); while (Game.rpg.points > 0) Game.rpg.SpendPoint(1); Bot.Dress(28); P.Restore(); Ok("same enemies", F.list.Count(x => !x.summoned) == Game.level.spawns.Length + 1 && F.boss != null);
+        var q = Game.world.quest; var kind = Game.level.task?.name is { Length: > 0 } ? Game.level.task.kind : ""; Net.alone = true;
+        if (kind == "chase") { if (!host) Put(Game.level.petals[0] + Vector3.right * 2, Game.level.petals[0]); yield return Until("the page flies for both", () => q.State > 0, 15, Live); }
+        else if (kind == "rite") { if (!host) { Put(Game.level.hermit + Vector3.right * 2, Game.level.hermit); q.Update(.01f).run?.Invoke(); } else Put(Game.level.hermit + Vector3.left * 2, Game.level.hermit); yield return Until("the rite runs for both", () => q.State == 1, 15, Live); yield return For(9, Live); yield return Shot("rite"); Ok("its enemies are here for both", F.list.Exists(x => x.type is "viper" or "gorgon" && x.alive && U.Flat(x.pos, Game.level.hermit) < 14)); }
+        else if (kind != "") { if (!host) q.Count(0); yield return Until("the errand is shared", () => q.Mask == 1); }
+        yield return Meet("errand"); if (host) q.Open(); yield return Until("the way is open for both", () => q.open); yield return Meet("open");
+        var place = Game.level.bossTrigger + new Vector3(host ? 1.5f : -1.5f, 0, 0); Put(place, F.boss.pos); yield return Until("the boss wakes", () => F.boss is { active: true, hidden: false }, 15, Live); yield return For(3, Live); int stage = 0, shots = 0;
+        while (true)
+        {
+            var type = F.boss.type; yield return Meet($"boss {++stage}"); Ok($"both fight {type}", File.Exists($"{Dir}/{type}") || !host); if (!host) Mark(type); string end = "end-" + type;
+            if (host) { foreach (var a in F.Attacks.ToArray()) { if (F.boss.type != type || F.boss.state is "downed" or "phase") break; F.Force(a); yield return For(2.4f, Live); } Mark(end); } else while (!File.Exists($"{Dir}/{end}")) { yield return For(3, () => { Live(); if (P.alive && U.Flat(P.pos, F.boss.pos) > 11) Put(place, F.boss.pos); }); if (shots++ < 9) yield return Shot(type + shots); }
+            yield return Meet("attacks of " + type); Live(); bool last = F.boss.def.heir == null; if (host) { var b = F.boss; b.pendingPhase = false; b.phase = b.def.thresholds.Length + (last ? 1 : 0); b.hp = last ? 3 : b.maxHp * b.def.thresholds[^1]; } yield return For(1, Live);
+            if (last) break; yield return Until(type + " falls and another comes", () => F.boss is { alive: true } b && b.type != type, 40, () => { if (!host && F.boss?.type == type) Hit(F.boss); else Live(); }); yield return For(4, Live);
+        }
+        yield return Until("the last boss dies", () => F.boss is not { alive: true }, 40, () => { if (!host) Hit(F.boss); else Live(); }); yield return Until("both have won", () => Game.state == "complete", 15); yield return Shot("won"); yield return Meet("won"); PlayerPrefs.DeleteKey("name");
     }
     /** The invite code survives a round trip, and typing errors are caught. */
     static void Codes()
