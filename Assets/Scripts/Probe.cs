@@ -3,11 +3,11 @@ using System; using System.Collections; using System.IO; using System.Linq; usin
 public class Probe : MonoBehaviour
 {
     static string dir, role = ""; int shots;
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)] static void Begin() { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-probe"); if (i < 0 || i + 1 >= a.Length) return; dir = a[i + 1]; if (i + 2 < a.Length && a[i + 2] is "host" or "guest") role = a[i + 2]; Directory.CreateDirectory(dir); Rpg.test = true; Application.runInBackground = true; var o = new GameObject("Probe"); DontDestroyOnLoad(o); o.AddComponent<Probe>(); }
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)] static void Begin() { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-probe"); if (i < 0 || i + 1 >= a.Length) return; dir = a[i + 1]; if (i + 2 < a.Length && a[i + 2] is "host" or "guest" or "worlds") role = a[i + 2]; Directory.CreateDirectory(dir); Rpg.test = true; Application.runInBackground = true; var o = new GameObject("Probe"); DontDestroyOnLoad(o); o.AddComponent<Probe>(); }
     IEnumerator Start()
     {
         int errors = 0; Application.logMessageReceived += (m, s, t) => { if (t is LogType.Error or LogType.Exception && ++errors < 9) Note("ERROR " + m); }; QualitySettings.vSyncCount = 0; Note($"{SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceType}, {Screen.width}x{Screen.height}");
-        if (role != "") { yield return Meet(); Note($"{role} done with {errors} errors"); Application.Quit(); yield break; }
+        if (role != "") { yield return role == "worlds" ? Worlds() : Meet(); Note($"{role} done with {errors} errors"); Application.Quit(); yield break; }
         yield return Look("title", 2); var g = Game.I; var P = Game.player;
         // the real way in: a click on "New journey", then keys and mouse buttons
         InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus; var kb = InputSystem.AddDevice<Keyboard>(); var ms = InputSystem.AddDevice<Mouse>(); var item = FindAnyObjectByType<UIDocument>().rootVisualElement.Q<Button>(null, "item"); var c = item.worldBound.center; var size = item.panel.visualTree.layout.size; var at = new Vector2(c.x / size.x * Screen.width, (1 - c.y / size.y) * Screen.height);
@@ -21,6 +21,15 @@ public class Probe : MonoBehaviour
         Note($"done with {errors} errors"); Application.Quit();
     }
     IEnumerator Until(string what, Func<bool> done, float seconds) { for (float to = Time.realtimeSinceStartup + seconds; !done() && Time.realtimeSinceStartup < to;) yield return null; Note($"{role} {what}: {done()}"); }
+    /** Every world in turn: does it load, and how fast does it run at the start, half way up and in front of the boss? */
+    IEnumerator Worlds()
+    {
+        for (int w = 1; w <= Game.Worlds.Length; w++)
+        {
+            Game.I.Travel(w); int n = w; yield return Until($"load world {w}", () => Game.level.world == n && Game.state == "playing", 60); Game.input.fake = true; var l = Game.level; yield return Look($"w{w}-start", 2);
+            Game.player.Spawn(l.path[l.path.Length / 2], 1); yield return Look($"w{w}-middle", 2); Game.player.Spawn(l.bossTrigger, U.Yaw(l.bossPos - l.bossTrigger)); yield return new WaitForSeconds(1); for (int i = 0; i < 40; i++) { if (Game.player.alive) Game.player.hp = 9999; yield return new WaitForSeconds(.2f); } yield return Look($"w{w}-boss", 2);
+        }
+    }
     IEnumerator Meet()
     {
         bool host = role == "host"; Net.alone = true; string file = dir + "/code"; yield return new WaitForSeconds(1);
