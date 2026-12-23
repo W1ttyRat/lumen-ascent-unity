@@ -12,7 +12,7 @@ Shader "Lumen/Sky"
         Pass { HLSLPROGRAM
             #pragma vertex vertSky
             #pragma fragment frag
-            float4 frag(V i) : SV_Target { return float4(Sky(Flip(normalize(i.dir)), false), 1); }
+            float4 frag(V i) : SV_Target { return float4(Sky(Flip(normalize(i.dir)), false, hs(float3(i.cs.xy, 3.7))), 1); }
             ENDHLSL }
     }
 }

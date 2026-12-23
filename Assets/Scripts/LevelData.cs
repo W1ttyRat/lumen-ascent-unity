@@ -6,6 +6,10 @@ using System; using UnityEngine;
     [Serializable] public struct Climb { public Vector3 center, normal; public float width, height; }
     [Serializable] public struct Spawn { public string type; public Vector3 pos; public int level; public float patrol; }
     [Serializable] public struct Spot { public Vector3 pos; public float yaw, radius; public int tier; }
+    [Serializable] public struct Mover { public int solid; public float period; public Vector3[] track; }
+    /** The stranger's errand that opens the first wall: collect things, carry a flame to braziers, or hunt marked foes. */
+    [Serializable] public class Task { public string kind = "collect", name = "Old Hermit", ask, end, things = "moonpetals"; public Color light; public int climb; public float time; public Vector3 source; public int[] prey; }
+    public int world = 1; public string music = "forest"; public Mover[] movers; public Task task; [HideInInspector] public float[] hazards; public string summit = "the summit";
     public string title, subtitle; public int size = 233; public float extent = 260; [HideInInspector] public float[] heights; public Solid[] solids; public Climb[] climbs; public Spawn[] spawns; public Spot start, merchant; public Spot[] chests, checkpoints; public Vector3[] potions, loot, path, petals, rocks; public float[] rockYaws; public Vector4 bounds; public float killY;
     public Vector3 bossPos, bossTrigger, arena, hermit, hermitNear; public int bossLevel; public float triggerRadius, arenaRadius; public string bossType;
     /** Ground height, on the same triangles the terrain mesh uses. The grid was laid out before the mirror, so x runs backwards. */
@@ -14,4 +18,6 @@ using System; using UnityEngine;
         float gx = Mathf.Clamp((-x + extent / 2) / extent * (size - 1), 0, size - 1.0001f), gz = Mathf.Clamp((z + extent / 2) / extent * (size - 1), 0, size - 1.0001f); int i = (int)gx, j = (int)gz; float u = gx - i, v = gz - j; int o = j * size + i;
         float a = heights[o], b = heights[o + 1], c = heights[o + size], d = heights[o + size + 1]; return u > v ? a + u * (b - a) + v * (d - b) : a + v * (c - a) + u * (d - c);
     }
+    /** True where ravines, crevasses and lava swallow whoever stands at p. */
+    public bool Deadly(Vector3 p) { if (hazards == null || hazards.Length == 0) return false; int i = Mathf.RoundToInt((-p.x + extent / 2) / extent * (size - 1)), j = Mathf.RoundToInt((p.z + extent / 2) / extent * (size - 1)); return i >= 0 && j >= 0 && i < size && j < size && p.y < hazards[j * size + i]; }
 }

@@ -1,4 +1,4 @@
-// Runs inside headless Chromium: builds world 1 and its characters with the browser game's own code and hands every mesh,
+// Runs inside headless Chromium: builds one world (window.__world, 1 to 3) and its characters with the browser game's own code and hands every mesh,
 // texture, animation and layout value to run.mjs, already mirrored from three.js (right-handed) to Unity (left-handed) space.
 import * as THREE from 'three';
 import { createTextures } from '@game/textures.js';
@@ -12,10 +12,16 @@ import { createVfx } from '@game/vfx.js';
 import { createAudio, renderSound, renderLoop } from '@game/audio.js';
 import { renderBossSample, renderBossTheme } from '@game/bossmusic.js';
 import { createHero } from '@game/hero.js';
-import { createLevel } from '@game/levels/level1.js';
+import { createLevel as level1 } from '@game/levels/level1.js';
+import { createLevel as level2 } from '@game/levels/level2.js';
+import { createLevel as level3 } from '@game/levels/level3.js';
+import { models as frost } from '@game/models/frost.js';
+import { models as ember } from '@game/models/ember.js';
+import { QUESTS } from '@game/quests.js';
 import { models as forest } from '@game/models/forest.js';
 import { models as brood } from '@game/models/brood.js';
 
+const WORLD = window.__world || 1, TAG = WORLD > 1 ? String(WORLD) : ''; // files and textures of the later worlds carry their number
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 const send = (name, u8) => window.__save(name, b64(u8 instanceof Uint8Array ? u8 : new Uint8Array(u8.buffer, u8.byteOffset, u8.byteLength)));
 
@@ -27,7 +33,7 @@ async function texture(t, name) {
   if (!data) { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(t.image, 0, 0); data = g.getImageData(0, 0, w, h).data; }
   const n = data.length / (w * h), out = new Uint8Array(w * h * 4);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((flip ? h - 1 - y : y) * w + x) * n, o = (y * w + x) * 4; for (let k = 0; k < 4; k++) out[o + k] = k < n ? data[i + k] : k === 3 ? 255 : 0; }
-  const id = (name + '').replace(/[^\w-]+/g, '_'); texIds.set(t, id);
+  let id = (name + '').replace(/[^\w-]+/g, '_'); if (TAG && /^(part|mesh|quad|tree|custom|crystal|ice|lake|ember|banner|pine|cave|frost|lava|mist)/.test(id)) id = `w${TAG}_${id}`; texIds.set(t, id);
   await send(`tex/${id}.${w}x${h}.${t.colorSpace === THREE.SRGBColorSpace ? 'srgb' : 'linear'}.${t.wrapS === THREE.RepeatWrapping ? 'repeat' : 'clamp'}.rgba`, out); return id;
 }
 
@@ -67,11 +73,12 @@ class Bundle {
 const mx = (v) => [-v.x, v.y, v.z];
 const plain = (v) => JSON.parse(JSON.stringify(v, (k, x) => { if (x && x.isVector3) return mx(x); return typeof x === 'function' ? undefined : x; }));
 async function exportLevel(G, level) {
-  const b = new Bundle('level'), inst = new Map(); level.group.updateMatrixWorld(true); let trees = []; let n = 0;
+  const b = new Bundle('level' + TAG), inst = new Map(); level.group.updateMatrixWorld(true); const was = new Map(); level.group.traverse((o) => was.set(o, o.matrixWorld.clone())); const at0 = level.colliders.map((c) => c.center?.clone()); level.update?.(0.1, 7, new THREE.Vector3(0, 0, 500)); level.group.updateMatrixWorld(true); const moving = new Set([...was].filter(([o, m]) => !m.equals(o.matrixWorld) && !o.isPointLight).map(([o]) => o)); level.update?.(0, 0, new THREE.Vector3(0, 0, 500)); level.group.updateMatrixWorld(true); let trees = []; let n = 0;
   const read = (im) => Array.from({ length: im.count }, (_, i) => { const m = new THREE.Matrix4(); im.getMatrixAt(i, m); const a = im.instanceColor.array; return [m, [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]]]; });
   const flat = []; level.group.traverse((o) => { if (o.isMesh || o.isPoints) flat.push(o); });
   for (const o of flat) {
     const name = o.name || `part${n++}`;
+    if (WORLD > 1) { const n2 = moving.has(o) ? 'mover' : name; if (o.isPoints) await b.node(o, 'sparks'); else if (o.isInstancedMesh) { const list = Array.from({ length: o.count }, (_, i) => { const m = new THREE.Matrix4(); o.getMatrixAt(i, m); const a = o.instanceColor?.array; return [m, a ? [a[i * 3], a[i * 3 + 1], a[i * 3 + 2]] : [1, 1, 1]]; }); const g = o.geometry, key = g.uuid + o.material.uuid + o.visible; if (!inst.has(key)) inst.set(key, { o, name: (o.visible ? '' : 'far_') + n2, list: [] }); inst.get(key).list.push(...list); } else await b.node(o, n2); continue; }
     if (o.isPoints) { await b.node(o, 'mist'); continue; }
     if (!o.isInstancedMesh) { await b.node(o, name); continue; }
     const many = Array.isArray(o.material);
@@ -79,14 +86,24 @@ async function exportLevel(G, level) {
     const key = o.geometry.uuid + (many ? '' : o.material.uuid); if (!inst.has(key)) inst.set(key, { o, name: many ? 'treefar' + n : name, list: [] }); inst.get(key).list.push(...read(o));
   }
   for (const { o, name, list } of inst.values()) if (list.length) await b.node(o, name, { instances: list.length, instanceOffset: b.instances(list) });
-  const N = 233, H = new Float32Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = level.heightAt(Math.min(129.999, -130 + (260 * i) / (N - 1)), Math.min(129.999, -130 + (260 * j) / (N - 1)));
-  await send('heights.bin', H);
+  const N = WORLD > 1 ? 401 : 233, H = new Float32Array(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) H[j * N + i] = level.heightAt(Math.min(129.999, -130 + (260 * i) / (N - 1)), Math.min(129.999, -130 + (260 * j) / (N - 1)));
+  await send(`heights${TAG}.bin`, H);
   const L = plain({ ...level, group: undefined }); // yaw and x change sign with the mirror
   for (const c of L.colliders) { for (const k of ['x', 'cx']) if (k in c) c[k] = -c[k]; if ('yaw' in c) c.yaw = -c.yaw; }
   L.rawCollider = plain(level.colliders[0]); L.bounds = { minX: -level.bounds.maxX, maxX: -level.bounds.minX, minZ: level.bounds.minZ, maxZ: level.bounds.maxZ };
   for (const s of [L.spawn, ...L.spawns, ...L.chests, L.merchant]) if (s && 'yaw' in s) s.yaw = -s.yaw;
   const light = []; level.group.traverse((o) => { if (o.isPointLight) light.push({ pos: mx(o.position), color: o.color.toArray(), intensity: o.intensity, distance: o.distance }); }); L.lights = light;
-  await send('level-data.json', new TextEncoder().encode(JSON.stringify(L))); await b.save(); return b;
+  if (WORLD > 1) { // the browser moves a few lamps to the nearest fires; walk the map to find them all
+    const seen = new Map(), pools = []; level.group.traverse((o) => o.isPointLight && pools.push(o)); let time = 0;
+    for (let x = -110; x <= 110; x += 10) for (let z = -105; z <= 110; z += 10) for (const y of [0, 20, 40, 60]) { const p = new THREE.Vector3(x, y, z); for (let i = 0; i < 4; i++) level.update(0.5, (time += 0.5), p); for (const l of pools) if (l.intensity > 0) { const key = l.position.toArray().map((v) => v.toFixed(1)).join(), old = seen.get(key); if (!old || old.intensity < l.intensity) seen.set(key, { pos: mx(l.position), color: l.color.toArray(), intensity: l.intensity, distance: l.distance }); } }
+    L.lights = [...seen.values()]; level.update(0, 0, new THREE.Vector3(0, 0, 500));
+  }
+  { const mv = level.colliders.flatMap((c, i) => c.dynamic ? [[c, i]] : []), period = [0, 0, (Math.PI * 2) / 0.55, 26][WORLD] || 0, M = 96; L.movers = mv.map(([, index]) => ({ index, period, track: [] })); for (let k = 0; k < M && mv.length; k++) { level.update(0, (k / M) * period, new THREE.Vector3(0, 0, 500)); mv.forEach(([c], i) => L.movers[i].track.push(...mx(c.center))); } level.update?.(0, 0, new THREE.Vector3(0, 0, 500)); }
+  if (WORLD > 1) { // for every spot the height under which it kills: ravines, crevasses, lava
+    const Z = new Float32Array(N * N), p = new THREE.Vector3(), hit = () => level.hazards.some((h) => h.test(p)); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { p.set(-130 + (260 * i) / (N - 1), -60, -130 + (260 * j) / (N - 1)); if (!hit()) { Z[j * N + i] = -1000; continue; } let lo = -60, hi = 80; for (let k = 0; k < 14; k++) { p.y = (lo + hi) / 2; if (hit()) lo = p.y; else hi = p.y; } Z[j * N + i] = lo; } await send(`hazards${TAG}.bin`, Z);
+  }
+  
+  await send(`level-data${TAG}.json`, new TextEncoder().encode(JSON.stringify(L))); await b.save(); return b;
 }
 
 /* ---------- characters ---------- */
@@ -132,9 +149,15 @@ async function exportFoe(G, type, make) {
   }
   m.setLocomotion(0); run(60); const names = flat ? Object.keys(m.D.clips) : ['attack1', 'attack2', 'cast', 'roar', 'hit', 'stagger', 'spawn', 'die'];
   for (const a of names) { const x = a === 'die' ? make(G) : m, B = x === m ? bk : new Baker(b, x.object, (() => { let s; x.object.traverse((o) => { if (o.isSkinnedMesh) s = o.skeleton; }); return s.bones; })(), flat); for (let i = 0; i < 40; i++) x.update(0.1); x.play(a, 8); const f = [], glow = []; for (let i = 0; i <= 80; i++) { x.update(i ? 0.1 : 1e-5); if (i % 2 === 0) { f.push(B.frame()); glow.push(flat ? x.U.glow.value : 1); } } B.clip(a, f, { full: flat && m.D.clips[a].full ? 1 : 0, glow }); }
-  const mz = m.muzzle; bk.save(skel, { height: m.height, radius: m.radius, muzzle: { bone: mz.parent.name, pos: mx(mz.position) } }); await b.save(); m.dispose?.();
+  const mz = m.muzzle || { parent: skel.bones[0], position: new THREE.Vector3(0, m.height * 0.6, 0) }; bk.save(skel, { height: m.height, radius: m.radius, muzzle: { bone: mz.parent.name, pos: mx(mz.position) } }); await b.save(); m.dispose?.();
 }
 
+/** What the later worlds add to the props of world 1: their stranger, their rocks and the braziers of the quest. */
+async function exportOwnProps(G, level, world, arena) {
+  const b = new Bundle('props' + TAG), q = world.quest.state, d = QUESTS[WORLD - 1]; const add = async (o, name) => { const m = o.matrixWorld.clone(); o.matrixWorld.identity(); await b.node(o, name); o.matrixWorld.copy(m); };
+  await add(q.man.children[0], 'hermit_cloth'); await add(q.man.children[1], 'hermit_glow'); await add(arena.rocks[0].object, 'arena_rock'); if (q.kind === 'relay') await add(q.marks[0].object, 'quest_brazier');
+  await b.save(); await send(`props-data${TAG}.json`, new TextEncoder().encode(JSON.stringify({ hermit: mx(q.pos), hermitHere: q.here && mx(q.here), marks: d.kind === 'hunt' ? [] : q.marks.map((m) => mx(m.pos)), prey: d.prey || [], source: q.src && mx(q.src), kind: d.kind, climb: d.climb, time: d.time || 0, name: d.name, ask: d.ask, end: d.end, things: d.things, color: d.color, rockSize: arena.rocks[0].object.scale.x, wall: plain(world.quest.wall), rocks: arena.rocks.map((r) => ({ pos: mx(r.pos), yaw: -r.object.rotation.y })) })));
+}
 async function exportProps(G, level, world, arena) {
   const b = new Bundle('props'), add = async (o, name) => { if (!o.isMesh) return; const m = o.matrixWorld.clone(); o.matrixWorld.identity(); await b.node(o, name); o.matrixWorld.copy(m); };
   const chest = world.chests[0]; await add(chest.object.children[0], 'chest_base'); await add(chest.hinge.children[0], 'chest_lid');
@@ -157,6 +180,16 @@ function wav(chs, from = 0, to = chs[0].length) {
   const n = to - from, c = chs.length, d = new DataView(new ArrayBuffer(44 + n * c * 2)), S = (o, t) => { for (let i = 0; i < 4; i++) d.setUint8(o + i, t.charCodeAt(i)); }; S(0, 'RIFF'); d.setUint32(4, 36 + n * c * 2, true); S(8, 'WAVE'); S(12, 'fmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, c, true); d.setUint32(24, 44100, true); d.setUint32(28, 44100 * c * 2, true); d.setUint16(32, c * 2, true); d.setUint16(34, 16, true); S(36, 'data'); d.setUint32(40, n * c * 2, true);
   for (let i = 0; i < n; i++) for (let k = 0; k < c; k++) d.setInt16(44 + (i * c + k) * 2, Math.max(-1, Math.min(1, chs[k][from + i])) * 32767, true); return new Uint8Array(d.buffer);
 }
+const SOUNDS2 = { hit_ice: 4, hit_spirit: 4, growl_wolf: 3, growl_wraith: 3, growl_imp: 3, growl_hound: 3, growl_knight: 3, enemy_death_small: 3, wraith_death: 2, howl: 2, lava_burn: 1, amb_ice: 3, amb_lava: 3, step_snow: 4 };
+async function song(name) {
+  const bars = 4, bpm = { forest: 84, frost: 70, ember: 92 }[name], pass = (20 * bars * 60) / bpm, two = (b) => [b.getChannelData(0), b.getChannelData(1)];
+  await Promise.all([0, 1].map(async (hot) => {
+    const len = pass * 3 + 1, ctx = new OfflineAudioContext(2, Math.ceil(len * 44100), 44100), A = createAudio({ events: null, state: 'mix', settings: { master: 1, music: 1, sfx: 1 } }, { context: ctx }); A.music(name); A.intensity = hot; A.update(0);
+    for (let t = 0.4; t < len - 0.1; t += 0.4) ctx.suspend(t).then(() => { A.intensity = hot; A.update(0); ctx.resume(); });
+    const out = two(await ctx.startRendering()), a = Math.round((0.12 + pass) * 44100); await send(`audio/music_${name}_${hot}.wav`, wav(out, a, a + Math.round(pass * 2 * 44100)));
+  }));
+}
+async function exportAudio2() { for (const n in SOUNDS2) for (let i = 0; i < SOUNDS2[n]; i++) { const s = renderSound(n, i); if (s) await send(`audio/${n}_${i}.wav`, wav([s])); } for (const k of ['frost', 'ember']) await send(`audio/bed_${k}_0.wav`, wav([renderLoop('bed_' + k)])); await Promise.all(['frost', 'ember'].map(song)); }
 async function exportAudio() {
   for (const n in SOUNDS) for (let i = 0; i < SOUNDS[n]; i++) await send(`audio/${n}_${i}.wav`, wav([renderSound(n, i)])); await send('audio/bed_forest_0.wav', wav([renderLoop('bed_forest')]));
   const two = (b) => [b.getChannelData(0), b.getChannelData(1)], pass = (20 * 4 * 60) / 84;
@@ -173,12 +206,12 @@ async function exportAudio() {
   const G = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(60, 1.7, 0.1, 1200), renderer, events: createEvents(), physics: createPhysics(), settings: { quality: 'high' }, state: 'playing', time: 0, level: null, levelIndex: 0, vfx: any, ui: any, audio: any, rpg: any, player: { pos: new THREE.Vector3(0, 0, -100) }, enemies: { list: [] } };
   G.tex = createTextures(renderer); G.tex.setSize(1024); G.render = createRender(G);
   const only = window.__only || ''; const want = (n) => !only || only.split(',').includes(n);
-  const level = await createLevel(G); G.level = level; G.scene.add(level.group); G.physics.setLevel(level);
-  if (want('sky')) { G.render.applyEnv(level.env); G.render.update(0.016); const out = {}; G.scene.traverse((o) => { if (o.name === 'sky') for (const k in o.material.uniforms) { const v = o.material.uniforms[k].value; if (v?.isTexture) out[k] = v; else out[k] = v.toArray ? v.toArray() : v.length ? [...v] : v; } if (o.isLight && !o.isPointLight) out['light_' + o.type] = { color: o.color.toArray(), ground: o.groundColor?.toArray(), intensity: o.intensity }; }); out.tNoise = await texture(out.tNoise, 'skynoise'); await send('sky.json', new TextEncoder().encode(JSON.stringify(out))); for (const n of G.tex.spriteNames) await texture(G.tex.sprite(n), 'sprite_' + n); }
+  G.levelIndex = WORLD - 1; const level = await [level1, level2, level3][WORLD - 1](G); G.level = level; G.scene.add(level.group); G.physics.setLevel(level);
+  if (want('sky')) { G.render.applyEnv(level.env); G.render.update(0.016); const out = {}; G.scene.traverse((o) => { if (o.name === 'sky') for (const k in o.material.uniforms) { const v = o.material.uniforms[k].value; if (v?.isTexture) out[k] = v; else out[k] = v.toArray ? v.toArray() : v.length ? [...v] : v; } if (o.isLight && !o.isPointLight) out['light_' + o.type] = { color: o.color.toArray(), ground: o.groundColor?.toArray(), intensity: o.intensity }; }); out.tNoise = await texture(out.tNoise, 'skynoise'); await send(`sky${TAG}.json`, new TextEncoder().encode(JSON.stringify(out))); for (const n of G.tex.spriteNames) await texture(G.tex.sprite(n), 'sprite_' + n); }
   if (want('level')) await exportLevel(G, level);
-  if (want('props')) { G.scene.remove(level.group); const world = createWorld(G), arena = createArena(G); G.rpg = { restock: nop }; world.load(level); arena.load(level); await exportProps(G, level, world, arena); }
+  if (want('props')) { G.scene.remove(level.group); const world = createWorld(G), arena = createArena(G); G.rpg = { restock: nop }; world.load(level); arena.load(level); await (WORLD > 1 ? exportOwnProps : exportProps)(G, level, world, arena); }
   if (want('hero')) await exportHero(G);
-  for (const t of ['goblin', 'archer', 'brute', 'mossking']) if (want(t)) await exportFoe(G, t, forest[t]); if (want('mimic')) await exportFoe(G, 'mimic', brood.mimic);
-  if (want('fx')) await exportFx(G); if (want('audio')) await exportAudio();
+  for (const t of ['goblin', 'archer', 'brute', 'mossking']) if (want(t)) await exportFoe(G, t, forest[t]); for (const [set, names] of [[frost, ['wolf', 'wraith', 'frostguard', 'jotunn']], [ember, ['imp', 'hellhound', 'alphahound', 'emberknight', 'warlord']]]) for (const t of names) if (want(t) && only && set[t]) await exportFoe(G, t, set[t]); if (want('mimic')) await exportFoe(G, 'mimic', brood.mimic);
+  if (want('fx')) await exportFx(G); if (want('audio')) await exportAudio(); if (only && want('audio2')) await exportAudio2();
   window.READY = true;
 })().catch((e) => { console.error('EXPORT FAILED ' + e.stack); window.READY = 'failed'; });

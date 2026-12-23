@@ -8,4 +8,10 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/VerdantHollow.unity
     guid: 1c8f664b573ae1149840c90a8e41d2a6
+  - enabled: 1
+    path: Assets/Scenes/Frostspire.unity
+    guid: e8bb6625b503597499b0708011fb3acc
+  - enabled: 1
+    path: Assets/Scenes/CinderCitadel.unity
+    guid: 7b1e87ba9f77bba46919c8d6ca9beb4e
   m_configObjects: {}

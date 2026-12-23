@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: jotunn1_1
+  m_Shader: {fileID: 4800000, guid: 9bb8ffdde9e98e4488d4202b4b7bbadd, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _FROST
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: 48f04861ec6ed074780b25cac07706ec, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Fur:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: d9dc1a4fdcf51a443a935e7fc2a3b224, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RoughMap:
+        m_Texture: {fileID: 2800000, guid: 846fb8ec277cd484696d3d8163d93486, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Dissolve: 0
+    - _Flash: 0
+    - _GlowK: 1
+    - _MetalK: 0.8
+    - _RoughK: 0.5
+    - _Scale: 2.6
+    m_Colors:
+    - _F: {r: 0.85, g: 2.4, b: 0, a: 1}
+    - _GlowCol: {r: 0.15896083, g: 0.6866853, b: 1, a: 1}
+    - _K: {r: 0.9, g: 0.8, b: 1, a: 0.7}
+    - _RimCol: {r: 0.02, g: 0.05, b: 0.08, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

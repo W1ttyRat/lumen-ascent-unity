@@ -1,4 +1,4 @@
-// Exports world 1 from the browser game. Usage: node run.mjs <path to lumen-ascent> [parts, comma separated]
+// Exports a world from the browser game. Usage: node run.mjs <path to lumen-ascent> [parts, comma separated] [world, 1 to 3]
 // Set EXE to a Chromium executable when Playwright's own browser is not installed.
 import { createRequire } from 'module'; import fs from 'fs'; import path from 'path'; import os from 'os'; import zlib from 'zlib'; import { fileURLToPath, pathToFileURL } from 'url';
 const repo = path.resolve(process.argv[2]), here = path.dirname(fileURLToPath(import.meta.url)), out = path.resolve(here, '../../Import'), require = createRequire(path.join(repo, 'package.json'));
@@ -9,7 +9,7 @@ function png(w, h, rgba) { // straight alpha, so colour under transparent texels
   const raw = Buffer.alloc((w * 4 + 1) * h); for (let y = 0; y < h; y++) rgba.copy(raw, y * (w * 4 + 1) + 1, y * w * 4, (y + 1) * w * 4); return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 const r = await esbuild.build({ entryPoints: [path.join(here, 'entry.js')], bundle: true, write: false, format: 'iife', alias: { '@game': path.join(repo, 'src') }, nodePaths: [path.join(repo, 'node_modules')], logLevel: 'error' });
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'export-')), file = path.join(dir, 'i.html'); fs.writeFileSync(file, `<!doctype html><meta charset=utf8><body><div id="ui"></div><script>window.__only=${JSON.stringify(process.argv[3] || '')};` + r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'export-')), file = path.join(dir, 'i.html'); fs.writeFileSync(file, `<!doctype html><meta charset=utf8><body><div id="ui"></div><script>window.__world=${+process.argv[4] || 1};window.__only=${JSON.stringify(process.argv[3] || '')};` + r.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>');
 for (const d of ['tex', 'audio']) fs.mkdirSync(path.join(out, d), { recursive: true });
 const b = await chromium.launch({ executablePath: process.env.EXE, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 try {

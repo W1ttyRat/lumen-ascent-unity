@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: wolf1_1
+  m_Shader: {fileID: 4800000, guid: 9bb8ffdde9e98e4488d4202b4b7bbadd, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:
+  - _FUR
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BumpMap:
+        m_Texture: {fileID: 2800000, guid: 97cc3dee02d5840458eb3fa57472cd61, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _Fur:
+        m_Texture: {fileID: 2800000, guid: 94d91d5be8c3d3949931b7b29d278706, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _MainTex:
+        m_Texture: {fileID: 2800000, guid: 3f4bada253e582a439d91fdba81f67ac, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _RoughMap:
+        m_Texture: {fileID: 2800000, guid: 90db8c352cac1324997afa1c6d4835cb, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Dissolve: 0
+    - _Flash: 0
+    - _GlowK: 1
+    - _MetalK: 0
+    - _RoughK: 0.78
+    - _Scale: 7
+    m_Colors:
+    - _F: {r: 0, g: 5, b: 0, a: 1}
+    - _GlowCol: {r: 0.15896083, g: 0.6866853, b: 1, a: 1}
+    - _K: {r: 1, g: 0.7, b: 0.8, a: 0.5}
+    - _RimCol: {r: 0.05, g: 0.08, b: 0.11, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
