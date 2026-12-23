@@ -1,10 +1,10 @@
-// Plays the game by itself in batch mode, takes pictures on the way and fails loudly on any error. Run: Tools/play.sh tour | bot
+// Plays the game by itself in batch mode, takes pictures on the way and fails loudly on any error. Run: Tools/play.sh tour | bot [-world 1..3]
 using System; using System.Collections; using System.Collections.Generic; using System.IO; using System.Linq; using UnityEditor; using UnityEditor.SceneManagement; using UnityEngine; using UnityEngine.UIElements;
 public static class Check
 {
-    static string Mode { get { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-check"); return i < 0 ? null : a[i + 1]; } }
+    static string Arg(string k) { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, k); return i < 0 ? null : a[i + 1]; } static string Mode => Arg("-check"); static readonly string W = "w" + (Arg("-world") ?? "1") + "-";
     static readonly Stack<IEnumerator> run = new(); static RenderTexture rt, uiRt; static int errors, n; static double began;
-    public static void Run() { EditorSceneManager.OpenScene("Assets/Scenes/VerdantHollow.unity"); EditorApplication.isPlaying = true; }
+    public static void Run() { EditorSceneManager.OpenScene($"Assets/Scenes/{new[] { "VerdantHollow", "Frostspire", "CinderCitadel" }[int.Parse(Arg("-world") ?? "1") - 1]}.unity"); EditorApplication.isPlaying = true; }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)] static void Before()
     {
         if (Mode == null) return; Game.manual = true; Rpg.test = true; Application.runInBackground = true; Application.logMessageReceived += (m, st, t) => { if (t is LogType.Error or LogType.Exception or LogType.Assert && !st.Contains("UnityEditor.Search") && ++errors < 12) Say("ERROR " + m.Split('\n')[0] + " @ " + string.Join(" < ", st.Split('\n').Where(x => x.Contains("Assets/Scripts")).Take(3).Select(x => x[(x.IndexOf("(at ") + 4)..].Trim(')')))); };
@@ -13,15 +13,15 @@ public static class Check
     public static void Say(string s) => Debug.Log($"LUMEN {s}");
     static void Tick()
     {
-        if (Game.cinema == null) { if (EditorApplication.timeSinceStartup - began > 40) { Say("FAILED the game did not start"); Quit(); } return; } if (Game.cam && Game.cam.targetTexture != rt) Game.cam.targetTexture = rt; if (EditorApplication.timeSinceStartup - began > (Mode == "bot" ? 420 : 200)) { Say("FAILED out of time"); Quit(); return; }
+        if (Game.cinema == null) { if (EditorApplication.timeSinceStartup - began > 40) { Say("FAILED the game did not start"); Quit(); } return; } if (Game.cam && Game.cam.targetTexture != rt) Game.cam.targetTexture = rt; if (EditorApplication.timeSinceStartup - began > (Mode == "bot" ? 540 : 240)) { Say("FAILED out of time"); Quit(); return; }
         try { while (true) { var top = run.Peek(); if (!top.MoveNext()) { run.Pop(); if (run.Count == 0) { Quit(); return; } continue; } if (top.Current is IEnumerator e) { run.Push(e); continue; } return; } } catch (Exception e) { errors++; Say("ERROR " + e.Message + " " + string.Join(" < ", e.StackTrace.Split('\n').Where(x => x.Contains("Assets")).Take(3).Select(x => x.Trim()))); Quit(); }
     }
     static void Quit() { EditorApplication.update -= Tick; Say($"DONE with {errors} errors in {EditorApplication.timeSinceStartup - began:0} s"); Resources.Load<PanelSettings>("Ui/Panel").targetTexture = null; EditorApplication.Exit(errors > 0 ? 1 : 0); }
-    public static void Steps(float seconds, float dt = 1 / 60f) { for (float t = 0; t < seconds; t += dt) { Game.input.Read(); Game.I.Step(dt); } }
+    static bool safe; public static void Steps(float seconds, float dt = 1 / 60f) { for (float t = 0; t < seconds; t += dt) { if (safe && Game.player.alive) Game.player.hp = Mathf.Max(Game.player.hp, Game.player.maxHp * .8f); Game.input.Read(); Game.I.Step(dt); } }
     /** A picture of the game with its interface on top. */
     public static IEnumerator Snap(string name)
     {
-        for (int i = 0; i < 4; i++) { Game.I.Step(.016f); yield return null; } var a = Grab(rt); var b = Grab(uiRt); var p = a.GetPixels32(); var q = b.GetPixels32(); for (int i = 0; i < p.Length; i++) { float k = 1 - q[i].a / 255f; p[i] = new Color32((byte)Mathf.Min(255, q[i].r + p[i].r * k), (byte)Mathf.Min(255, q[i].g + p[i].g * k), (byte)Mathf.Min(255, q[i].b + p[i].b * k), 255); } a.SetPixels32(p); File.WriteAllBytes($"Shots/{++n:00}-{name}.png", a.EncodeToPNG()); UnityEngine.Object.Destroy(a); UnityEngine.Object.Destroy(b);
+        for (int i = 0; i < 4; i++) { Game.I.Step(.016f); yield return null; } var a = Grab(rt); var b = Grab(uiRt); var p = a.GetPixels32(); var q = b.GetPixels32(); for (int i = 0; i < p.Length; i++) { float k = 1 - q[i].a / 255f; p[i] = new Color32((byte)Mathf.Min(255, q[i].r + p[i].r * k), (byte)Mathf.Min(255, q[i].g + p[i].g * k), (byte)Mathf.Min(255, q[i].b + p[i].b * k), 255); } a.SetPixels32(p); File.WriteAllBytes($"Shots/{W}{++n:00}-{name}.png", a.EncodeToPNG()); UnityEngine.Object.Destroy(a); UnityEngine.Object.Destroy(b);
     }
     static IEnumerator Wait(float real) { double to = EditorApplication.timeSinceStartup + real; while (EditorApplication.timeSinceStartup < to) { Game.I.Step(.016f); yield return null; } }
     static Texture2D Grab(RenderTexture r) { var old = RenderTexture.active; RenderTexture.active = r; var t = new Texture2D(r.width, r.height, TextureFormat.RGBA32, false); t.ReadPixels(new Rect(0, 0, r.width, r.height), 0, 0); RenderTexture.active = old; return t; }
@@ -30,15 +30,15 @@ public static class Check
     static IEnumerator Tour()
     {
         var g = Game.I; var P = Game.player; var F = Game.foes; Game.input.fake = true; Steps(.5f); yield return Wait(1); yield return Snap("title"); g.Begin(true); Steps(1); yield return Snap("start"); Steps(3); yield return Snap("hermit");
-        foreach (var type in new[] { "goblin", "archer", "brute" }) { var e = F.list.First(x => x.type == type && x.alive); Go(e.pos + U.Dir(e.yaw) * 3.2f, e.pos); P.hp = 500; P.energy = 100; Steps(1.4f); Game.input.Tap("attack"); g.Step(.016f); Steps(.22f); yield return Snap("fight-" + type); P.hp = 500; Game.input.Tap("ability" + (type == "goblin" ? 1 : type == "archer" ? 2 : 3)); g.Step(.016f); Steps(.35f); yield return Snap("power-" + type); }
+        foreach (var type in F.list.Where(x => !x.isBoss).Select(x => x.type).Distinct().ToArray()) { var e = F.list.First(x => x.type == type && x.alive); Go(e.pos + U.Dir(e.yaw) * 3.2f, e.pos); P.hp = 500; P.energy = 100; Steps(1.4f); Game.input.Tap("attack"); g.Step(.016f); Steps(.22f); yield return Snap("fight-" + type); P.hp = 500; Game.input.Tap("ability" + (1 + n / 2 % 3)); g.Step(.016f); Steps(.35f); yield return Snap("power-" + type); }
         Go(Game.level.chests[0].pos + Vector3.back * 2, Game.level.chests[0].pos); Steps(.6f); yield return Snap("chest"); Go(Game.level.merchant.pos + U.Dir(Game.level.merchant.yaw * Mathf.Deg2Rad) * 2.6f, Game.level.merchant.pos); Steps(.6f); yield return Snap("merchant");
-        for (int i = 0; i < 8; i++) Game.rpg.Add(Game.rpg.Roll(4, "chest", true), true); Game.rpg.Equip(Game.rpg.pack[0]); Game.rpg.AddXp(500); Game.rpg.AddGold(900); Steps(.2f); foreach (var s in new[] { "inventory", "skills", "merchant" }) { g.Panel(s); yield return Wait(.5f); yield return Snap(s); g.Resume(); } g.Pause(); yield return Wait(.5f); yield return Snap("pause"); g.Resume();
+        for (int i = 0; i < 8; i++) Game.rpg.Add(Game.rpg.Roll(4, "chest", true), true); Game.rpg.Equip(Game.rpg.pack[0]); Game.rpg.AddXp(500); Game.rpg.AddGold(900); Steps(.2f); foreach (var s in new[] { "inventory", "skills", "merchant" }) { g.Panel(s); yield return Wait(.5f); yield return Snap(s); g.Resume(); } g.Pause(); Game.rpg.Complete(1); Game.ui.Show("worlds"); yield return Wait(.5f); yield return Snap("worlds"); g.Resume(); g.Pause(); yield return Wait(.5f); yield return Snap("pause"); g.Resume();
         var b = F.boss; Go(Game.level.bossTrigger, b.pos); P.hp = 900; for (int i = 0; i < 90 && Game.state != "cutscene"; i++) Steps(.016f); Steps(1.6f); yield return Snap("wake"); Steps(1.9f); yield return Snap("hero"); Steps(2); yield return Snap("roar"); for (int i = 0; i < 600 && Game.state == "cutscene"; i++) Steps(.016f); Steps(1.5f); yield return Snap("arena");
-        foreach (var a in new[] { "rootchase", "stampede", "quake", "spores" }) { P.hp = 900; P.Restore(); F.Force(a); Steps(1.5f); yield return Snap("boss-" + a); Steps(1.5f); } for (int k = 0; k < 4; k++) { P.Restore(); g.Dim(0); int kind = k; Game.state = "cutscene"; Game.ui.Show(null); Game.ui.Bars(true); Game.cinema.Finisher(b, () => { Game.state = "playing"; Game.ui.Show("hud"); }, kind); foreach (float t in new[] { .7f, 2.1f, 1.55f }) { Steps(t); yield return Snap("finish" + k); } for (int i = 0; i < 600 && Game.state == "cutscene"; i++) Steps(.016f); }
-        Game.ui.Bars(false); b.phase = 3; b.hp = 1; b.state = "fight"; F.Damage(b, 5, default); Steps(2); yield return Snap("death"); for (int i = 0; i < 900 && Game.state == "cutscene"; i++) Steps(.016f); yield return Wait(1); yield return Snap("complete"); P.hp = 1; g.PlayerDied(); Steps(2); yield return Wait(1); yield return Snap("fallen");
+        safe = true; foreach (var a in F.Attacks) { P.hp = 900; P.Restore(); F.Force(a); Steps(1.5f); yield return Snap("boss-" + a); Steps(1.5f); } for (int k = 0; k < 4; k++) { P.Restore(); g.Dim(0); int kind = k; Game.state = "cutscene"; Game.ui.Show(null); Game.ui.Bars(true); Game.cinema.Finisher(b, () => { Game.state = "playing"; Game.ui.Show("hud"); }, kind); foreach (float t in new[] { .7f, 2.1f, 1.55f }) { Steps(t); yield return Snap("finish" + k); } for (int i = 0; i < 600 && Game.state == "cutscene"; i++) Steps(.016f); }
+        Game.ui.Bars(false); b.phase = 3; b.hp = 1; b.state = "fight"; F.Damage(b, 5, default); Steps(2); yield return Snap("death"); for (int i = 0; i < 900 && Game.state == "cutscene"; i++) Steps(.016f); yield return Wait(1); yield return Snap("complete"); safe = false; P.hp = 1; g.PlayerDied(); Steps(2); yield return Wait(1); yield return Snap("fallen");
     }
 }
-/** Plays world 1 with the game's own controls, from the first step to the last blow. It fights badly, so its life is topped up and the top-ups are counted. */
+/** Plays a world with the game's own controls, from the first step to the last blow. It fights badly, so its life is topped up and the top-ups are counted. */
 public static class Bot
 {
     static Player P => Game.player; static Foes F => Game.foes; static float t; static int saves, deaths; const float Dt = 1 / 60f;
@@ -71,9 +71,14 @@ public static class Bot
     static IEnumerator Talk() { for (int i = 0; i < 20; i++) Frame(null); Game.input.Tap("interact"); Game.input.fake = true; Game.input.Read(); Game.input.Tap("interact"); Game.I.Step(Dt); yield return null; }
     public static IEnumerator Play()
     {
-        var g = Game.I; var q = Game.world.quest; Game.input.fake = true; g.Begin(true); for (int i = 0; i < 240; i++) Frame(null); yield return null;
-        for (int i = 0; i < 4; i++) { var to = q.Target.Value; yield return Along(Near(to)); string text = q.Text; yield return Go(to, 1, "moonpetal " + i, () => q.Text != text); Check.Say($"petal {i + 1} at {t:0} s"); }
-        yield return Along(Near(Game.level.hermit)); yield return Go(Game.level.hermit, 2.4f, "the hermit"); yield return Talk(); if (!q.open) { Debug.LogError("the hermit did not open the wall"); q.Unseal(); } yield return Check.Snap("bot-open");
+        var g = Game.I; var q = Game.world.quest; Game.input.fake = true; g.Begin(true); int lvl = new[] { 1, 1, 5, 9 }[Game.level.world]; while (Game.rpg.level < lvl) Game.rpg.AddXp(100); while (Game.rpg.points > 0) Game.rpg.Spend(Game.rpg.points % 2 == 0 ? "might" : "vitality"); if (lvl > 1) foreach (var s in Rpg.Slots) { Item best = null; for (int k = 0; k < 60 && best == null; k++) { var it = Game.rpg.Roll(lvl, "chest", true); if (it.slot == s && it.rarity > 1) best = it; } if (best != null) { Game.rpg.Add(best, true); Game.rpg.Equip(best); } } P.Restore(); for (int i = 0; i < 240; i++) Frame(null); yield return null;
+        var task = Game.level.task; Vector3 last = P.pos; int stop = Near(Game.level.hermit);
+        if (task.kind == "relay") foreach (var m in Game.level.petals) // one flame at a time
+        {
+            for (int tries = 0; tries < 4; tries++) { string text = null; yield return Along(Near(task.source)); yield return Go(task.source, 2.4f, "the fire"); yield return Talk(); text = q.Text; yield return Along(Near(m)); yield return Go(m, 1.8f, "a brazier"); if (q.Mask != 0 && !text.StartsWith("Light")) break; if (q.Lit(m)) break; Check.Say("the flame died on the way"); } Check.Say($"brazier lit at {t:0} s");
+        }
+        else for (int i = 0; i < 9 && !q.Back; i++) { var to = q.Target.Value; yield return Along(Near(to)); string text = q.Text; yield return Go(to, 1, "errand " + i, () => q.Text != text); Check.Say($"{q.Text} at {t:0} s"); }
+        yield return Along(Near(Game.level.hermit)); yield return Go(Game.level.hermit, 2.4f, "the hermit"); yield return Talk(); if (!q.open) { Debug.LogError("the way did not open: " + q.Text); q.Open(); } yield return Check.Snap("bot-open");
         for (int i = Near(P.pos); i < Game.level.path.Length && Game.state == "playing"; i++) { yield return Go(Game.level.path[i], 1, "path point " + i); if (i % 6 == 0) { Check.Say($"path {i} at {t:0} s, level {Game.rpg.level}, {g.run.kills} kills"); yield return Check.Snap("bot-path" + i); } }
         yield return Go(Game.level.bossTrigger, 1, "the boss", () => Game.state == "cutscene" || F.boss.active); Check.Say($"boss at {t:0} s, level {Game.rpg.level}, {g.run.kills} kills, {saves} top-ups, {deaths} deaths"); float from = t; int shown = 0, k = 0; string was = "";
         while (Game.state != "complete")
@@ -84,6 +89,6 @@ public static class Bot
             else if (Game.state == "playing") { var b = F.boss; if (F.Finishable != null) { Game.input.Read(); Game.input.Tap("interact"); t += Dt; g.Step(Dt); } else Frame(b.pos, U.Flat(b.pos, P.pos) < b.radius + 3); if ((int)(t * 60) % 3000 == 0 && shown++ < 4) yield return Check.Snap("bot-boss"); }
             else Frame(null); if (++k % 60 == 0) yield return null;
         }
-        Check.Say($"WORLD 1 COMPLETE in {t:0} s of play, boss took {t - from:0} s, level {Game.rpg.level}, {g.run.kills} kills, {saves} top-ups, {deaths} deaths"); for (int i = 0; i < 90; i++) Frame(null); yield return Check.Snap("bot-complete");
+        Check.Say($"WORLD {Game.level.world} COMPLETE in {t:0} s of play, boss took {t - from:0} s, level {Game.rpg.level}, {g.run.kills} kills, {saves} top-ups, {deaths} deaths"); for (int i = 0; i < 90; i++) Frame(null); yield return Check.Snap("bot-complete");
     }
 }

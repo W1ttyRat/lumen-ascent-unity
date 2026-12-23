@@ -192,7 +192,7 @@ public partial class Foes
             if (Up && Mathf.Abs(P.pos.y - e.pos.y) < Mathf.Max(e.height, 1.5f)) { float dx = e.pos.x - P.pos.x, dz = e.pos.z - P.pos.z, m = e.radius + PR, d = Mathf.Sqrt(dx * dx + dz * dz) + .01f; if (d < m) { v.x += dx / d * (m - d) * 9; v.z += dz / d * (m - d) * 9; } }
         }
         Ph.Move(e.body, dt); e.kb *= Mathf.Exp(-(e.body.onGround || e.body.flying ? 6 : 1.5f) * dt); if (e.isBoss) { var d = (e.pos - level.arena).Y(0); float m = level.arenaRadius - e.radius * .8f; if (d.magnitude > m) e.pos = (level.arena + d.normalized * m).Y(e.pos.y); }
-        float sp = U.Flat(e.pos, e.prev) / Mathf.Max(dt, 1e-4f); e.speed = U.Damp(e.speed, Mathf.Min(sp, 16), 12, dt); e.prev = e.pos; if (e.alive && e.pos.y < level.killY) { if (e.isBoss) HardReset(e); else Die(e); }
+        float sp = U.Flat(e.pos, e.prev) / Mathf.Max(dt, 1e-4f); e.speed = U.Damp(e.speed, Mathf.Min(sp, 16), 12, dt); e.prev = e.pos; if (e.alive && (e.pos.y < level.killY || e.body.onGround && level.Deadly(e.pos))) { if (e.isBoss) HardReset(e); else Die(e); }
     }
     /** The body follows the mind: turns take a moment, speed tips it forward, curves tip it inward, a rush bounds. Hits never read these. */
     void Sway(Foe e, float dt)
@@ -320,6 +320,7 @@ public partial class Foes
         new Attack { name = "spores", min = 2, max = 40, dur = 1.6f, recover = 1, w = 2, cd = 12, run = (e, def) => { Anim(e, "cast", 1.7f); Begin(e, def, 1.7f, null, (.85f, _ => { Snd("fire_cast", e.pos); for (int i = 0; i < 2 + e.phase && Up; i++) Lob(e, "fireball", P.pos + U.Dir(Rnd(0, U.Tau)) * (i > 0 ? Rnd(3, 6) : 0), 1 + i * .12f, 2.4f, .6f, Poison, z => Pool(e, z.pos, 6)); })); } }, // sacs that leave poison on the ground
         new Attack { name = "callraiders", max = 40, dur = 1.8f, recover = .9f, w = 3, cd = 24, phase = 2, when = () => Live() == 0, run = (e, def) => { Anim(e, "roar", 1.8f); Begin(e, def, 1.8f, null, (.9f, _ => { Fx.Shake(.2f, .4f); Snd("boss_roar", e.pos); Summon(e, e.phase > 2 ? 3 : 2); })); } },
     };
+    public IEnumerable<string> Attacks => pattern.Keys;
     public void Force(string name) { Cancel(boss); pattern[name].run(boss, pattern[name]); }
     public void StartBoss() { var e = boss; if (e == null || e.active || !e.alive) return; e.active = true; e.away = 0; Set(e, "intro", 2.4f); TurnNow(e); if (Game.I.BossStarts(e)) return; e.hidden = false; Fx.Burst("stone", e.pos, null, 3, default, 50); Fx.Burst("nova", e.pos, e.def.color, 2); Anim(e, "roar", 2.4f); Snd("boss_roar", e.pos); Fx.Shake(.4f, 1.2f); }
     /** Beaten to its knees between two stages; gets up angrier. */

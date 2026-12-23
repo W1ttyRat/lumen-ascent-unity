@@ -72,6 +72,7 @@ public class Quest
         if (n >= marks.Count) { back = true; Game.ui.Banner("Task done", "Return to the " + Who); } else Game.ui.Toast($"{n} of {marks.Count} {task.things}", "good");
     }
     public void Slain(int spawn) { if (spawn >= 0) Count(marks.FindIndex(m => m.spawn == spawn)); }
+    public bool Back => back; public bool Lit(Vector3 p) => marks.Exists(m => m.done && m.pos == p);
     public int Mask { get { int k = 0; for (int i = 0; i < marks.Count; i++) if (marks[i].done) k |= 1 << i; return k; } }
     /** The way opens; everyone in the party gets the reward. */
     public void Open(bool tell = true)
