@@ -107,11 +107,12 @@ public static class Fx
         Decal d = null; foreach (var x in decals) if (!x.active) { d = x; break; } if (d == null) { if (decals.Count < 40) decals.Add(d = new Decal()); else foreach (var x in decals) if (!x.tele && !x.loop && (d == null || x.t0 < d.t0)) d = x; if (d == null) return null; }
         d.loop = false; d.tele = tele; d.Set(kind, p, radius, seconds, c * k, wait, length > 0 ? length : radius, angle, yaw); return d;
     }
-    public class Warning { readonly Decal d; readonly int gen; public Warning(Decal x) { d = x; gen = x?.gen ?? 0; } public void Cancel() { if (d != null && d.gen == gen && d.active && d.fade < 0) d.fade = d.fade0 = .18f; } }
+    public class Warning { public int net; readonly Decal d; readonly int gen; public Warning(Decal x) { d = x; gen = x?.gen ?? 0; } public void Cancel() { if (net != 0) { Net.WarnOff(net); net = 0; } if (d != null && d.gen == gen && d.active && d.fade < 0) d.fade = d.fade0 = .18f; } }
     static readonly Color Danger = U.Hex(0xff3318);
-    public static Warning Circle(Vector3 p, float r, float sec, Color? c = null) => new(Mark(3, p, r, sec, c ?? Danger, 1.5f, 0, true));
-    public static Warning Cone(Vector3 p, float yaw, float r, float angle, float sec, Color? c = null) => new(Mark(4, p, r, sec, c ?? Danger, 1.5f, 0, true, r, angle, yaw));
-    public static Warning Line(Vector3 p, float yaw, float length, float width, float sec, Color? c = null) => new(Mark(5, p, width / 2, sec, c ?? Danger, 1.5f, 0, true, length, 1, yaw));
+    public static Warning Circle(Vector3 p, float r, float sec, Color? c = null) => Warn(3, p, r, sec, c ?? Danger);
+    public static Warning Warn(int kind, Vector3 p, float r, float sec, Color c, float length = 0, float angle = 1, float yaw = 0) { var x = new Warning(Mark(kind, p, r, sec, c, 1.5f, 0, true, length, angle, yaw)); if (Net.rec) x.net = Net.Warn(kind, p, r, sec, c, length, angle, yaw); return x; }
+    public static Warning Cone(Vector3 p, float yaw, float r, float angle, float sec, Color? c = null) => Warn(4, p, r, sec, c ?? Danger, r, angle, yaw);
+    public static Warning Line(Vector3 p, float yaw, float length, float width, float sec, Color? c = null) => Warn(5, p, width / 2, sec, c ?? Danger, length, 1, yaw);
 
     // ---------------------------------------------------------------- domes and short lights
     class Shell { public GameObject go; public Material mat; public float t0, dur, r; public bool on; } static readonly List<Shell> shells = new(); class Lamp { public Light l; public float k, t0, dur = 1; public Shot owner; } static readonly List<Lamp> lights = new();
@@ -125,6 +126,7 @@ public static class Fx
     static Vector3 Gnd(Vector3 p) => p.Y(FL > NoFloor + 1 ? FL : p.y);
     public static void Burst(string kind, Vector3 p, Color? color = null, float scale = 1, Vector3 along = default, float count = 20)
     {
+        if (Net.rec) { Net.Burst(kind, p, color, scale, along, count); Net.rec = false; Burst(kind, p, color, scale, along, count); Net.rec = true; return; }
         if (Game.cam && (Game.cam.transform.position - p).sqrMagnitude > 14400) return; S = Mathf.Clamp(scale, .05f, 6); C = color ?? Def[kind]; dir = along.normalized; N = Mathf.Clamp(count / 20, .05f, 4); float g = Game.phys.Ground(p.x, p.z, p.y + .6f, .15f); FL = g > p.y - 25 ? g : NoFloor;
         if (kind is "levelup" or "heal" or "nova" or "slam" && FL > p.y - 2) p.y = FL; Make(kind, p); S = N = 1; dir = default;
     }
@@ -197,7 +199,7 @@ public static class Fx
     public class Shot
     {
         static readonly Dictionary<string, Color> Colors = new() { ["arrow"] = new(.7f, .7f, .65f), ["fireball"] = Fire, ["iceshard"] = Ice, ["lumenwave"] = Cyan, ["dawnarrow"] = Cyan, ["rock"] = Stone }; static readonly Dictionary<string, float> Steps = new() { ["arrow"] = .12f, ["fireball"] = .085f, ["iceshard"] = .09f, ["lumenwave"] = .055f, ["dawnarrow"] = .07f, ["rock"] = .13f };
-        public readonly GameObject go; readonly Transform spinner; readonly string kind; readonly Color c; readonly float sc; Vector3 last; float acc, age; Lamp lamp; Material own;
+        public readonly GameObject go; readonly Transform spinner; readonly string kind; readonly Color c; readonly float sc; Vector3 last; float acc, age; Lamp lamp; Material own; readonly int net;
         public Shot(string k, Vector3 p, Color? color = null, float scale = 1)
         {
             kind = k; c = color ?? Colors[k]; sc = scale; go = new GameObject(k); go.transform.SetParent(root); go.transform.position = last = p; go.transform.localScale = Vector3.one * scale; spinner = new GameObject("spin").transform; spinner.SetParent(go.transform, false); var mesh = k == "iceshard" ? Icicle() : FxMesh(k); GameObject Piece(Material m) => New(k, mesh, m, spinner);
@@ -206,10 +208,10 @@ public static class Fx
             else if (k == "dawnarrow") { own = new Material(PropMat(k)); own.SetColor("_Color", Color.black); own.SetColor("_Emission", Color.Lerp(Full(c, 2.6f), new Color(2.4f, 2.4f, 2.4f), .3f).gamma); Piece(own); }
             else if (k == "iceshard") { own = new Material(PropMat("rock")); own.SetColor("_Color", new Color(.75f, .93f, 1)); own.SetColor("_Emission", new Color(.45f, 1.3f, 2)); Piece(own); }
             else { own = Mat("Ball"); own.SetVector("_Col", c * 3); own.SetInt("_ZWrite", 1); Piece(own); }
-            shots.Add(this); if (k is not ("arrow" or "rock" or "iceshard")) { lamp = lights.Find(l => l.owner == null && l.l.intensity < 2); if (lamp != null) lamp.owner = this; }
+            shots.Add(this); if (k is not ("arrow" or "rock" or "iceshard")) { lamp = lights.Find(l => l.owner == null && l.l.intensity < 2); if (lamp != null) lamp.owner = this; } if (Net.rec) net = Net.Shot(this, k, p, color, scale);
         }
         public void MoveTo(Vector3 p) { var d = p - go.transform.position; go.transform.position = p; if (d.sqrMagnitude > 1e-8f) go.transform.rotation = Quaternion.LookRotation(d); }
-        public void Destroy() { shots.Remove(this); if (lamp != null) { lamp.owner = null; lamp.k = lamp.l.intensity = 0; } UnityEngine.Object.Destroy(go); if (own) UnityEngine.Object.Destroy(own); }
+        public void Destroy() { if (net != 0) Net.ShotEnd(net); shots.Remove(this); if (lamp != null) { lamp.owner = null; lamp.k = lamp.l.intensity = 0; } UnityEngine.Object.Destroy(go); if (own) UnityEngine.Object.Destroy(own); }
         public void Update(float dt)
         {
             age += dt; var here = go.transform.position; if (lamp != null) { lamp.l.color = Full(c).gamma; lamp.l.range = 12; lamp.l.transform.position = here; lamp.l.intensity = 8 * sc * (.9f + .1f * Mathf.Sin(time * 31)); }
@@ -247,14 +249,14 @@ public static class Fx
     public static void Number(Vector3 p, float amount, bool crit = false) => Text(p, Mathf.Max(0, Mathf.RoundToInt(amount)) + (crit ? "!" : ""), crit ? new Color(1.5f, .62f, .08f) : new Color(1, .96f, .88f), crit ? .86f : .56f, crit);
     public static void Hurt(Vector3 p, float amount) => Text(p, "-" + Mathf.RoundToInt(amount), new Color(1, .1f, .07f)); public static void Healed(Vector3 p, float amount) => Text(p, "+" + Mathf.Max(1, Mathf.RoundToInt(amount)), new Color(.22f, 1, .38f));
     public static void Text(Vector3 p, string t, Color c, float size = .45f, bool crit = false)
-    {
+    { if (Net.rec) Net.Text(p, t, c);
         t = t.ToUpperInvariant(); float W(char ch) { int i = Glyphs.IndexOf(ch); return i < 0 ? .3f : Wide[i]; } float w = 0, sec = crit ? 1.25f : .95f; foreach (var ch in t) w += W(ch); side = -side; float drift = side * R(.15f, .55f), x = -w / 2; p += new Vector3(R(-.25f, .25f), R(-.05f, .25f), R(-.25f, .25f));
         foreach (var ch in t) { float a = W(ch); int g = Glyphs.IndexOf(ch); if (g >= 0) { numData[numHead] = new Num { a0 = new(p.x, p.y, p.z, time), a1 = new(x + a / 2, size, g, sec), a2 = new(c.r, c.g, c.b, crit ? 1 : 0), a3 = new(drift, 0, 0, 0) }; numHead = (numHead + 1) % numData.Length; numDirty = true; } x += a; } numUntil = Mathf.Max(numUntil, time + sec);
     }
 
     // ---------------------------------------------------------------- shake
     struct Shk { public float a, t, d, s; } static readonly List<Shk> shakes = new(); public static Vector3 shake;
-    public static void Shake(float amount, float sec = .3f) { if (shakes.Count > 7) shakes.RemoveAt(0); shakes.Add(new Shk { a = Mathf.Min(amount, 1.2f), d = sec, s = Random.value * 100 }); }
+    public static void Shake(float amount, float sec = .3f) { if (Net.rec) Net.Shake(amount, sec); if (shakes.Count > 7) shakes.RemoveAt(0); shakes.Add(new Shk { a = Mathf.Min(amount, 1.2f), d = sec, s = Random.value * 100 }); }
     static void Shaking(float dt) { var v = Vector3.zero; for (int i = shakes.Count - 1; i >= 0; i--) { var s = shakes[i]; s.t += dt; if (s.t >= s.d) { shakes.RemoveAt(i); continue; } shakes[i] = s; float k = 1 - s.t / s.d, e = s.a * .42f * k * k * 2, f = s.t * 17 + s.s; v += new Vector3(Mathf.PerlinNoise(f, 1.3f) - .5f, Mathf.PerlinNoise(f, 7.7f) - .5f, Mathf.PerlinNoise(f, 13.1f) - .5f) * e; } shake = Game.settings.shake ? v : Vector3.zero; }
 
     // ---------------------------------------------------------------- beacons

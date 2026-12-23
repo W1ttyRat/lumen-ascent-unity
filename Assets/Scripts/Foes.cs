@@ -13,7 +13,7 @@ public class Move { public Attack def; public float t, dur, wind, w; public int 
 public class Foe
 {
     public string type, state = "idle", token, last; public Kind def; public FoeModel model; public int level, phase = 1, xp, gold, drops = 1, spawn = -1; public readonly Body body = new(); public Vector3 pos { get => body.pos; set => body.pos = value; }
-    public int id; public IHero prey; public bool guard, guarding, champion; public float bob, blinkT = 2, yaw, homeYaw, hp, maxHp, damage, armor, height, radius, patrol, t, stateDur, cool, poise, maxPoise, poiseT, vulnerable = 1, losT, detour, detourT, blocked, wanderT, barT, barHp = 1, dead, rest = 1, wait, stalk, away, burnT, burnD, burnN, chillT, iceT, speed, planT, stepT, roarT, vyaw, lean, bank, hop, fwd, step; public int side = 1;
+    public int id; public IHero prey; public bool guard, guarding, champion; public Vector3 seenFrom, seenTo; public float seen = 1, bob, blinkT = 2, yaw, homeYaw, hp, maxHp, damage, armor, height, radius, patrol, t, stateDur, cool, poise, maxPoise, poiseT, vulnerable = 1, losT, detour, detourT, blocked, wanderT, barT, barHp = 1, dead, rest = 1, wait, stalk, away, burnT, burnD, burnN, chillT, iceT, speed, planT, stepT, roarT, vyaw, lean, bank, hop, fwd, step; public int side = 1;
     public bool alive = true, hidden, active, summoned, asleep, los, brood, pendingPhase, isBoss; public Vector3 home, wander, mv, kb, prev; public Move atk; public Attack plan; public readonly Dictionary<string, float> cds = new(); public Vector3 Mid => pos.Up(Mathf.Min(height * .55f, 2)); public string name => def.name;
     public void Sync() => model.root.SetPositionAndRotation(pos.Up(hop), Quaternion.Euler(lean * Mathf.Rad2Deg, vyaw * Mathf.Rad2Deg, bank * Mathf.Rad2Deg));
     public void Settle() { vyaw = yaw; lean = bank = hop = fwd = 0; Sync(); }
@@ -47,7 +47,7 @@ public partial class Foes
     static Attack With(Attack a, Action<Attack> set) { set(a); return a; }
 
     public readonly List<Foe> list = new(); public Foe boss; readonly Stack<FoeModel> goblins = new(); readonly LevelData level; float time, attackGap, calmT; Vector3? calmAt; readonly GraphicsBuffer barBuf; readonly Material barMat; readonly Vector4[] barData = new Vector4[64]; readonly Dictionary<string, Attack> pattern = new(); Attack[] patterns;
-    static float Rnd(float a, float b) => Random.Range(a, b); static IHero P; static Phys Ph => Game.phys; static bool Up => P.alive; static void Snd(string n, Vector3 p, float v = 1, float rate = 1) => Game.sound.Play(n, v, p, rate); static float Gy(float x, float z, float maxY) => Ph.Ground(x, z, maxY); void Anim(Foe e, string a, float d) => e.model.Play(a, d);
+    static float Rnd(float a, float b) => Random.Range(a, b); static IHero P; static Phys Ph => Game.phys; static bool Up => P.alive; static void Snd(string n, Vector3 p, float v = 1, float rate = 1) => Game.sound.Play(n, v, p, rate); static float Gy(float x, float z, float maxY) => Ph.Ground(x, z, maxY); void Anim(Foe e, string a, float d) { if (Net.rec) Net.Act(e, a, d); e.model.Play(a, d); }
 
     public Foes(LevelData l) { level = l; barBuf = new GraphicsBuffer(GraphicsBuffer.Target.Structured, 32, 32); barMat = Fx.Mat("Bars"); barMat.SetBuffer("_Bars", barBuf); MakeSpikes(); P = Game.player; patterns = l.bossType switch { "jotunn" => Jotunn(), "warlord" => Warlord(), _ => MossKing() }; foreach (var p in patterns) pattern[p.name] = p; for (int i = 0; i < 6; i++) { var g = Fx.New("shockwave", Fx.Tube(Vector2.one), Fx.Mat("Veil")); g.SetActive(false); ringPool.Add(g); } }
     public void Free() => barBuf.Release();
@@ -55,13 +55,13 @@ public partial class Foes
     {
         for (int i = 0; i < level.spawns.Length; i++) SpawnAt(i); boss = Make(level.bossType, level.bossPos, level.bossLevel); boss.state = "dormant"; boss.hidden = true; boss.yaw = boss.homeYaw = U.Yaw(level.bossTrigger - boss.pos); boss.Settle(); if (level.world == 1) for (int i = 0; i < 2; i++) { var m = new FoeModel("goblin"); m.Show(false); goblins.Push(m); } // kept ready so the summons do not stutter
     }
-    void SpawnAt(int i) { var s = level.spawns[i]; Make(s.type, s.pos, Mathf.Max(1, s.level), s.patrol).spawn = i; }
-    Foe Make(string type, Vector3 p, int lvl, float patrol = 4, bool summoned = false, float? yaw = null)
+    void SpawnAt(int i) { var s = level.spawns[i]; Make(s.type, s.pos, Mathf.Max(1, s.level), s.patrol, false, null, i); }
+    Foe Make(string type, Vector3 p, int lvl, float patrol = 4, bool summoned = false, float? yaw = null, int spawn = -1)
     {
-        var def = Kinds[type]; var m = summoned && type == "goblin" && goblins.Count > 0 ? goblins.Pop() : new FoeModel(def.model ?? type); var s = Game.rpg.FoeStats(type, lvl); m.root.localScale = Vector3.one * def.scale; var e = new Foe { type = type, def = def, model = m, level = lvl, hp = s.hp, maxHp = s.hp, damage = s.dmg * (def.boss ? .8f : 1), armor = s.armor, xp = s.xp, gold = s.gold, isBoss = def.boss, height = m.height * def.scale, radius = Mathf.Clamp(m.radius * def.scale, .3f, def.boss ? 1.8f : .9f), patrol = patrol, summoned = summoned, poise = def.poise, maxPoise = def.poise, cool = Rnd(.2f, .9f), losT = Rnd(0, .25f), wanderT = Rnd(.5f, 4), yaw = yaw ?? Rnd(-3.14f, 3.14f), side = U.Chance(.5f) ? -1 : 1, id = ++ids, guard = def.shield }; if (def.boss) { e.hp = e.maxHp = Mathf.Round(e.maxHp * Game.Crowd); }
-        p.y = Gy(p.x, p.z, p.y + 1.5f) + def.hover; e.body.flying = def.hover > 0; e.pos = e.home = e.wander = e.prev = p; e.homeYaw = e.yaw; e.body.radius = e.radius; e.body.height = e.height; m.Dissolve(0); m.Show(true); e.Settle(); list.Add(e); return e;
+        var def = Kinds[type]; var m = summoned && type == "goblin" && goblins.Count > 0 ? goblins.Pop() : new FoeModel(def.model ?? type); var s = Game.rpg.FoeStats(type, lvl); m.root.localScale = Vector3.one * def.scale; var e = new Foe { type = type, def = def, model = m, level = lvl, hp = s.hp, maxHp = s.hp, damage = s.dmg * (def.boss ? .8f : 1), armor = s.armor, xp = s.xp, gold = s.gold, isBoss = def.boss, height = m.height * def.scale, radius = Mathf.Clamp(m.radius * def.scale, .3f, def.boss ? 1.8f : .9f), patrol = patrol, summoned = summoned, poise = def.poise, maxPoise = def.poise, cool = Rnd(.2f, .9f), losT = Rnd(0, .25f), wanderT = Rnd(.5f, 4), yaw = yaw ?? Rnd(-3.14f, 3.14f), side = U.Chance(.5f) ? -1 : 1, id = ++ids, spawn = spawn, guard = def.shield }; if (def.boss) { e.hp = e.maxHp = Mathf.Round(e.maxHp * Game.Crowd); }
+        p.y = Gy(p.x, p.z, p.y + 1.5f) + def.hover; e.body.flying = def.hover > 0; e.pos = e.home = e.wander = e.prev = p; e.homeYaw = e.yaw; e.body.radius = e.radius; e.body.height = e.height; m.Dissolve(0); m.Show(true); e.Settle(); list.Add(e); Net.Foe(e); return e;
     }
-    int ids; void Remove(Foe e) { Cancel(e); e.alive = false; e.token = null; e.model.Destroy(); list.Remove(e); if (boss == e) boss = null; }
+    int ids; public void Remove(Foe e) { Net.Gone(e); Cancel(e); e.alive = false; e.token = null; e.model.Destroy(); list.Remove(e); if (boss == e) boss = null; }
     void ClearHazards() { foreach (var p in shots) p.fx.Destroy(); shots.Clear(); foreach (var z in zones) z.tele?.Cancel(); zones.Clear(); foreach (var w in rings) w.go.SetActive(false); rings.Clear(); foreach (var s in spikes) s.go.SetActive(false); foreach (var d in puddles) d.go.SetActive(false); }
     void HardReset(Foe e)
     {
@@ -79,8 +79,9 @@ public partial class Foes
     Move Begin(Foe e, Attack def, float dur, Action<Move, float> tick = null, params (float, Action<Move>)[] cues) { e.atk = new Move { def = def, dur = dur, cues = new(cues), tick = tick }; e.state = "attack"; e.t = 0; e.last = def.name; e.cds[def.name] = time + def.cd + dur; return e.atk; }
     static void Set(Foe e, string s, float dur = 0) { e.state = s; e.t = 0; e.stateDur = dur; }
     static float ToHero(Foe e, out Vector3 dir) { dir = (P.pos - e.pos).Y(0); float l = dir.magnitude; dir = l > 1e-4f ? dir / l : U.Dir(e.yaw); return l; } static void TurnNow(Foe e) { ToHero(e, out var d); e.yaw = U.Yaw(d); }
-    string Hurt(Foe e, float mult, Vector3 dir = default, bool heavy = false, float knock = 3, bool remote = false, float root = 0) { if (!Up) return "dodged"; if (dir.Y(0).sqrMagnitude < 1e-6f) ToHero(e, out dir); var r = P.TakeDamage(e.damage * mult, e, dir, heavy, knock, false, root); if (r == "parried" && !remote) Parried(e); if (r == "hit" && heavy) Fx.Shake(.35f, .25f); return r; }
-    void Parried(Foe e) { if (!e.alive) return; if (e.isBoss) { e.poise -= e.maxPoise * .4f; if (e.poise <= 0) BreakPoise(e); } else { e.vulnerable = 1.5f; Stagger(e, 1.9f); } }
+    string Hurt(Foe e, float mult, Vector3 dir = default, bool heavy = false, float knock = 3, bool remote = false, float root = 0) { if (!Up) return "dodged"; if (dir.Y(0).sqrMagnitude < 1e-6f) ToHero(e, out dir); bool b = busy; busy = false; var r = P.TakeDamage(e.damage * mult, e, dir, heavy, knock, false, root); busy = b; // what one hero feels is not for the others
+        if (r == "parried" && !remote) Parried(e); if (r == "hit" && heavy) Fx.Shake(.35f, .25f); return r; }
+    public void Parried(Foe e) { if (!e.alive) return; if (e.isBoss) { e.poise -= e.maxPoise * .4f; if (e.poise <= 0) BreakPoise(e); } else { e.vulnerable = 1.5f; Stagger(e, 1.9f); } }
     bool InArc(Foe e, float reach, float arc) { var p = P.pos; float l = ToHero(e, out var d); if (l - PR > reach + e.radius * .5f || p.y > e.pos.y + Mathf.Max(e.height, 1.6f) || p.y + PH < e.pos.y - .4f || l > e.radius + .35f && Mathf.Abs(U.Wrap(U.Yaw(d) - e.yaw)) > arc / 2) return false; return l < 1.2f || Ph.Sees(e.pos.Up(1), p.Up(1)); }
 
     // ---------------------------------------------------------------- warned areas on the ground
@@ -94,7 +95,7 @@ public partial class Foes
     static bool Inside(Zone z) { var p = P.pos; float dx = p.x - z.pos.x, dz = p.z - z.pos.z, d = Mathf.Sqrt(dx * dx + dz * dz); if (p.y > z.pos.y + 2.4f || p.y < z.pos.y - 2) return false; if (z.shape == "line") { float f = dx * Mathf.Sin(z.yaw) + dz * Mathf.Cos(z.yaw), s = Mathf.Abs(dx * Mathf.Cos(z.yaw) - dz * Mathf.Sin(z.yaw)); return f > -PR * .6f && f < z.length + PR * .6f && s < z.radius + PR * .6f; } if (d > z.radius + PR * .6f) return false; return z.shape != "cone" || d < .8f || Mathf.Abs(U.Wrap(Mathf.Atan2(dx, dz) - z.yaw)) <= z.angle / 2 + .05f; }
     void Strike(Zone z)
     {
-        var e = z.e; Pick(e); if (z.shape == "line") for (float f = 1; f < z.length; f += z.step) { var c = z.pos + U.Dir(z.yaw) * f; Fx.Burst(z.fx, c.Up(.1f), z.tint, 1.2f, default, 10); if (z.spike > 0) Spike(c, z.spike, z.fx); } else if (z.shape == "cone") for (int k = -1; k <= 1; k++) Fx.Burst(z.fx, (z.pos + U.Dir(z.yaw + k * z.angle * .3f) * z.radius * .65f).Up(.3f), z.tint, 1, default, 8); else { var c = z.pos.Up(.1f); Fx.Burst(z.big ? "slam" : z.fx, c, z.tint ?? e.def.color, Mathf.Clamp(z.radius / 2.2f, .7f, 2.2f), default, z.big ? 26 : 12); if (z.big) Fx.Burst(z.fx, c, z.tint, 1.4f, default, 16); if (z.spike > 0 && !(z.chase != null && Inside(z))) Spike(z.pos, z.spike, z.fx); }
+        var e = z.e; at = z.pos; Pick(e); if (z.shape == "line") for (float f = 1; f < z.length; f += z.step) { var c = z.pos + U.Dir(z.yaw) * f; Fx.Burst(z.fx, c.Up(.1f), z.tint, 1.2f, default, 10); if (z.spike > 0) Spike(c, z.spike, z.fx); } else if (z.shape == "cone") for (int k = -1; k <= 1; k++) Fx.Burst(z.fx, (z.pos + U.Dir(z.yaw + k * z.angle * .3f) * z.radius * .65f).Up(.3f), z.tint, 1, default, 8); else { var c = z.pos.Up(.1f); Fx.Burst(z.big ? "slam" : z.fx, c, z.tint ?? e.def.color, Mathf.Clamp(z.radius / 2.2f, .7f, 2.2f), default, z.big ? 26 : 12); if (z.big) Fx.Burst(z.fx, c, z.tint, 1.4f, default, 16); if (z.spike > 0 && !(z.chase != null && Inside(z))) Spike(z.pos, z.spike, z.fx); }
         if (z.shake > 0) Fx.Shake(z.shake, .35f); if (z.sound != null) Snd(z.sound, z.pos); z.strike?.Invoke(z); if (z.big && z.shape == "circle") Game.arena.Strike(z.pos, z.radius);
         foreach (var h in Game.heroes) { P = h; Reach(z); } Pick(e);
     }
@@ -108,13 +109,13 @@ public partial class Foes
 
     // ---------------------------------------------------------------- rings that run outward: jump over them
     class Ring { public Foe e; public GameObject go; public Material mat; public Vector3 pos; public float r = 1, max, mult; public readonly HashSet<IHero> done = new(); } readonly List<Ring> rings = new(); readonly List<GameObject> ringPool = new();
-    void Wave(Foe e, Vector3 p, float max, float mult) { var g = ringPool.Find(x => !x.activeSelf); if (g == null) return; p.y = Gy(p.x, p.z, p.y + 1); g.SetActive(true); g.transform.position = p; var w = new Ring { e = e, go = g, mat = g.GetComponent<MeshRenderer>().sharedMaterial, pos = p, max = max, mult = mult }; w.mat.SetVector("_Col", e.def.color); rings.Add(w); Fx.Burst("dust", p, null, 1.5f, default, 14); }
+    public void Wave(Foe e, Vector3 p, float max, float mult) { Net.Wave(e, p, max); var g = ringPool.Find(x => !x.activeSelf); if (g == null) return; p.y = Gy(p.x, p.z, p.y + 1); g.SetActive(true); g.transform.position = p; var w = new Ring { e = e, go = g, mat = g.GetComponent<MeshRenderer>().sharedMaterial, pos = p, max = max, mult = mult }; w.mat.SetVector("_Col", e.def.color); rings.Add(w); bool on = Net.rec; Net.rec = false; Fx.Burst("dust", p, null, 1.5f, default, 14); Net.rec = on; }
     void UpdateRings(float dt)
     {
         for (int i = rings.Count - 1; i >= 0; i--)
         {
             if (i >= rings.Count) continue; var w = rings[i]; float r0 = w.r; w.r += 9 * dt; float fade = Mathf.Clamp01((w.max - w.r) / 3); w.go.transform.localScale = new Vector3(w.r, .5f + .7f * fade, w.r); w.mat.SetFloat("_K", 7 * fade);
-            foreach (var h in Game.heroes) { P = h; if (w.done.Contains(h) || !Up) continue; float d = U.Flat(P.pos, w.pos), y = P.pos.y - w.pos.y; if (d >= r0 - .35f && d <= w.r + .35f && y < .55f && y > -1.5f) { w.done.Add(h); if (!Game.arena.Hides(w.pos, P.pos)) Hurt(w.e, w.mult, P.pos - w.pos, true, 7, true); } } if (w.r >= w.max || !w.e.alive) { w.go.SetActive(false); rings.Remove(w); }
+            if (!Net.Client) foreach (var h in Game.heroes) { P = h; if (w.done.Contains(h) || !Up) continue; float d = U.Flat(P.pos, w.pos), y = P.pos.y - w.pos.y; if (d >= r0 - .35f && d <= w.r + .35f && y < .55f && y > -1.5f) { w.done.Add(h); if (!Game.arena.Hides(w.pos, P.pos)) Hurt(w.e, w.mult, P.pos - w.pos, true, 7, true); } } if (w.r >= w.max || !w.e.alive) { w.go.SetActive(false); rings.Remove(w); }
         }
     }
 
@@ -329,7 +330,7 @@ public partial class Foes
     public void Finish(Foe e) { float n = Mathf.Round(e.maxHp * .07f); e.hp = Mathf.Max(1, e.hp - n); e.model.Flash(); Fx.Number(e.pos.Up(Mathf.Min(e.height, 3.2f) + .6f), n, true); Snd("hit_stone", e.pos); Snd("crit", e.pos, .8f); }
     /** After the timing: the blow lands or it does not, and the boss gets up. */
     public void Settle(Foe e, bool hit) { if (e.state != "downed") return; if (hit) { Finish(e); Fx.Burst("explosion", e.pos.Up(1), null, 3); Fx.Burst("nova", e.pos, null, 2); Fx.Shake(.8f, .7f); } Rise(e); }
-    public IEnumerable<Body> Bodies(Body hero) { yield return hero; foreach (var e in list) if (e.alive && !e.asleep) yield return e.body; }
+    public IEnumerable<Body> Bodies(Body hero) { yield return hero; if (!Net.Client) foreach (var e in list) if (e.alive && !e.asleep) yield return e.body; }
     public Foe Finishable => boss is { state: "downed" } && Game.player.alive && Vector3.Distance(boss.pos, Game.player.pos) < boss.radius + 7 ? boss : null;
     void Prowl(Foe e, float dt, float k = 1) { float d = ToHero(e, out var n), near = e.radius + 2.2f; FaceHero(e, dt, 5); if (d > near + 1.5f) { Steer(e, n.x, n.z, (d > 5.5f ? e.def.run : e.def.walk) * k, dt); return; } float inward = Mathf.Clamp((d - near) / 1.5f, -1, 1); if (!Steer(e, n.x * inward - n.z * e.side, n.z * inward + n.x * e.side, e.def.walk * .75f * k, dt)) e.side = -e.side; }
     void ThinkBoss(Foe e, float dt)
@@ -372,10 +373,13 @@ public partial class Foes
         if (e.hp <= 0) { e.kb += d * o.knock; Die(e); return; } if (e.isBoss) { if (e.state == "downed") return; CheckPhase(e); e.poise -= poise * .6f; e.poiseT = 4; if (e.poise <= 0 && e.state != "stagger") BreakPoise(e); return; }
         if (e.state is "idle" or "return" or "notice") { Set(e, "chase"); e.blocked = 0; AlertNear(e); } e.kb += d * (o.knock * (e.def.elite ? .45f : 1)); if (e.state != "stagger") { e.poise -= poise; e.poiseT = 3; if (e.poise <= 0) BreakPoise(e); else if (e.atk == null && e.state != "spawning") Anim(e, "hit", .35f); } else if (e.stateDur < 1.5f) Anim(e, "hit", .35f);
     }
-    void Die(Foe e, bool silent = false)
+    public void Die(Foe e, bool silent = false)
     {
-        if (!e.alive) return; e.alive = false; e.hp = 0; Cancel(e); e.token = null; Set(e, "dead"); e.dead = 0; e.mv = Vector3.zero; for (int i = zones.Count - 1; i >= 0; i--) if (zones[i].e == e) { zones[i].tele?.Cancel(); zones.RemoveAt(i); } Anim(e, "die", e.isBoss ? 2.4f : 1.1f); if (silent) return;
-        if (e.isBoss) { ClearHazards(); foreach (var o in list.ToArray()) if (o.summoned) Die(o, true); Fx.Shake(.6f, 1); Snd("boss_death", e.pos); } else Snd(e.def.death, e.pos, 1, e.type == "goblin" ? 1.2f : 1); if (Net.Host) Net.Killed(e); Reward(e);
+        if (!e.alive) return; bool on = Net.rec; Net.rec = false; Fall(e, silent); Net.rec = on; } // every machine shows the death by itself
+    void Fall(Foe e, bool silent)
+    {
+        e.alive = false; e.hp = 0; Cancel(e); e.token = null; Set(e, "dead"); e.dead = 0; e.mv = Vector3.zero; for (int i = zones.Count - 1; i >= 0; i--) if (zones[i].e == e) { zones[i].tele?.Cancel(); zones.RemoveAt(i); } Anim(e, "die", e.isBoss ? 2.4f : 1.1f); Net.Killed(e, silent); if (silent) return;
+        if (e.isBoss) { ClearHazards(); foreach (var o in list.ToArray()) if (o.summoned) Die(o, true); Fx.Shake(.6f, 1); Snd("boss_death", e.pos); } else Snd(e.def.death, e.pos, 1, e.type == "goblin" ? 1.2f : 1); Reward(e);
     }
     /** Everyone in the party gets their own share. */
     public void Reward(Foe e)
@@ -398,11 +402,11 @@ public partial class Foes
         e.chillT = fin ? 3.5f : 2.5f; if (fin && !e.isBoss && e.state != "spawning" && e.atk is not { air: true }) { Stagger(e, e.def.elite ? 1 : 1.8f); Snd("ice_hit", e.pos, .6f); }
     }
     class Spark { public LineRenderer l; public Material m; public float t; } readonly List<Spark> bolts = new(); static readonly Color Volt = U.Hex(0xb9a2ff);
-    void Bolt(Vector3 a, Vector3 b) { var s = bolts.Find(x => x.t <= 0); if (s == null) { s = new Spark { m = Fx.Mat("Line") }; s.l = new GameObject("bolt").AddComponent<LineRenderer>(); s.l.sharedMaterial = s.m; s.l.widthMultiplier = .16f; s.l.positionCount = 7; s.l.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; bolts.Add(s); } float j = Vector3.Distance(a, b) * .1f; for (int i = 0; i < 7; i++) s.l.SetPosition(i, Vector3.Lerp(a, b, i / 6f) + (i is 0 or 6 ? Vector3.zero : Random.insideUnitSphere * j)); s.t = .2f; s.l.enabled = true; Fx.Burst("spark", b, Volt, 1, default, 12); }
+    public void Bolt(Vector3 a, Vector3 b) { if (Net.rec) Net.Bolt(a, b); var s = bolts.Find(x => x.t <= 0); if (s == null) { s = new Spark { m = Fx.Mat("Line") }; s.l = new GameObject("bolt").AddComponent<LineRenderer>(); s.l.sharedMaterial = s.m; s.l.widthMultiplier = .16f; s.l.positionCount = 7; s.l.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; bolts.Add(s); } float j = Vector3.Distance(a, b) * .1f; for (int i = 0; i < 7; i++) s.l.SetPosition(i, Vector3.Lerp(a, b, i / 6f) + (i is 0 or 6 ? Vector3.zero : Random.insideUnitSphere * j)); s.t = .2f; s.l.enabled = true; bool on = Net.rec; Net.rec = false; Fx.Burst("spark", b, Volt, 1, default, 12); Net.rec = on; }
     void UpdateAfflictions(float dt)
     {
         foreach (var s in bolts) if (s.t > 0) { s.t -= dt; float k = Mathf.Max(0, s.t / .2f); s.m.SetVector("_Col", new Vector4(Volt.r * 3 * k, Volt.g * 3 * k, Volt.b * 3 * k, 3 * k)); if (s.t <= 0) s.l.enabled = false; }
-        foreach (var e in list.ToArray())
+        if (!Net.Client) foreach (var e in list.ToArray())
         {
             if (!e.alive) continue; if (e.chillT > 0) { e.chillT -= dt; if ((e.iceT -= dt) <= 0) { e.iceT = .25f; Fx.Burst("ice", e.Mid, null, .18f, default, 3); } } if (e.burnT <= 0 || e.state is "intro" or "phase" or "downed") continue; e.burnT -= dt; if ((e.burnN -= dt) > 0) continue; e.burnN = .5f; Fx.Burst("fire", e.Mid, null, .4f, default, 7);
             float n = Mathf.Max(1, Mathf.Round(e.burnD)); e.hp = Mathf.Max(0, e.hp - n); e.barT = 5; Fx.Text(e.pos.Up(Mathf.Min(e.height, 3.2f)), n.ToString("0"), new Color(1, .25f, .04f)); if (e.hp <= 0) Die(e); else if (e.isBoss) CheckPhase(e);
@@ -420,16 +424,45 @@ public partial class Foes
     public void DamageRadius(Vector3 p, float r, float mult, Blow o) { foreach (var e in list.ToArray()) { if (!e.alive || U.Flat(e.pos, p) - e.radius > r || e.pos.y > p.y + r || e.pos.y + e.height < p.y - r) continue; o.dir = (e.pos - p).Y(0); Damage(e, mult, o); } }
 
     // ---------------------------------------------------------------- every frame
-    public void Update(float dt)
+    /** Something is going on among the enemies right now, at this place: friends feel it too. */
+    public bool busy; public Vector3 at; static void Alone(Action fn) { bool on = Net.rec; Net.rec = false; fn(); Net.rec = on; }
+    public void Update(float dt) { dt = Mathf.Min(dt, .05f); if (dt <= 0) return; if (Net.Client) { Copy(dt); return; } Net.rec = Net.Host; busy = true; Run(dt); busy = Net.rec = false; }
+
+    // ---------------------------------------------------------------- a guest's machine: the enemies only do what the host says
+    public void Clear() { ClearHazards(); for (int i = list.Count - 1; i >= 0; i--) Remove(list[i]); }
+    /** The boss has as much life as the party needs. */
+    public void Party() { if (boss is { active: false, alive: true } b) { b.maxHp = b.hp = Mathf.Round(Game.rpg.FoeStats(b.type, b.level).hp * Game.Crowd); } }
+    public void Welcome(int id, string type, int lvl, Vector3 p, float yaw, int spawn, bool summoned)
     {
-        dt = Mathf.Min(dt, .05f); if (dt <= 0) return; bool cut = Game.state == "cutscene"; time += dt; attackGap -= dt; if (calmAt != null && time > calmT && Vector3.Distance(calmAt.Value, Game.player.pos) > 5) calmAt = null;
+        if (!Kinds.ContainsKey(type) || list.Exists(e => e.id == id)) return; var e = Make(type, p, lvl, 4, summoned, yaw, spawn); e.id = id; e.pos = e.seenFrom = e.seenTo = p; if (e.isBoss) { boss = e; e.state = "dormant"; e.hidden = true; }
+    }
+    public void Follow(Foe e, Net.Puppet n)
+    {
+        bool Is(int f) => (n.flags & f) != 0; if (n.hp < e.hp) e.barT = 5; e.hp = n.hp; e.maxHp = Mathf.Max(1, n.maxHp); e.phase = n.phase; e.vulnerable = n.vulnerable; e.guard = Is(1); e.guarding = Is(2); e.hidden = Is(8); e.chillT = Is(256) ? 1 : 0; e.asleep = false; e.yaw = n.yaw; e.seenFrom = (n.pos - e.pos).sqrMagnitude > 12 ? n.pos : e.pos; e.seenTo = n.pos; e.seen = 0;
+        if (Is(16)) { e.atk ??= new Move(); e.atk.rush = Is(32); e.atk.air = Is(64); e.atk.wind = n.wind; } else e.atk = null; if (Is(128)) Champion(e.spawn);
+        if (e.isBoss && Is(4) != e.active) { e.active = Is(4); if (e.active) Game.I.BossStarts(e); else { ClearHazards(); Game.ui.Boss(null); Game.sound.Music(level.music); } }
+        if (e.state == n.state) return; if (n.state == "downed") Game.ui.Banner("Brought to its knees", "Get close and finish it"); else if (e.state == "downed") { Game.ui.BossStage(); Game.sound.Phase(); } e.state = n.state; e.t = 0;
+    }
+    void Copy(float dt)
+    {
+        time += dt; for (int i = list.Count - 1; i >= 0; i--)
+        {
+            var e = list[i]; e.model.Show(Vector3.Distance(e.pos, Game.player.pos) < Hide && !e.hidden); if (!e.alive) { Corpse(e, dt); if (list.Contains(e)) { e.Sync(); e.model.Locomotion(0); e.model.Update(dt); } continue; }
+            e.seen = Mathf.Min(1, e.seen + dt / .065f); var was = e.pos; e.pos = Vector3.Lerp(e.seenFrom, e.seenTo, e.seen); var v = (e.pos - was).Y(0) / dt; if (v.magnitude > 30) v = Vector3.zero; e.mv = Vector3.Lerp(v, e.mv, Mathf.Exp(-12 * dt)); e.speed = U.Damp(e.speed, Mathf.Min(v.magnitude, 16), 12, dt); e.body.onGround = e.atk is not { air: true }; if (e.hidden) continue;
+            Sway(e, dt); e.Sync(); e.model.Locomotion(e.atk is { air: true } || e.state == "stagger" ? 0 : e.fwd < -.6f ? -e.speed : e.speed); e.model.Update(dt);
+        }
+        UpdateRings(dt); UpdateSpikes(dt); UpdateAfflictions(dt); UpdatePuddles(dt); Bars(dt);
+    }
+    void Run(float dt)
+    {
+        bool cut = Game.state == "cutscene"; time += dt; attackGap -= dt; if (calmAt != null && time > calmT && Vector3.Distance(calmAt.Value, Game.player.pos) > 5) calmAt = null;
         for (int i = list.Count - 1; i >= 0; i--)
         {
-            if (i >= list.Count) continue; var e = list[i]; Pick(e); float d = Vector3.Distance(e.pos, P.pos); e.guarding = e.guard && e.atk == null && e.state != "idle"; e.model.Show(Vector3.Distance(e.pos, Game.player.pos) < Hide && !e.hidden); if (!e.alive) { Corpse(e, dt); if (list.Contains(e) && d < Sleep) { Physics(e, dt); e.Sync(); e.model.Locomotion(0); e.model.Update(dt); } continue; } if (cut) continue; // the living hold still
+            if (i >= list.Count) continue; var e = list[i]; at = e.pos; Pick(e); float d = Vector3.Distance(e.pos, P.pos); e.guarding = e.guard && e.atk == null && e.state != "idle"; e.model.Show(Vector3.Distance(e.pos, Game.player.pos) < Hide && !e.hidden); if (!e.alive) { Alone(() => Corpse(e, dt)); if (list.Contains(e) && d < Sleep) { Physics(e, dt); e.Sync(); e.model.Locomotion(0); e.model.Update(dt); } continue; } if (cut) continue; // the living hold still
             if (d > Sleep && !e.active) { if (!e.asleep) { e.asleep = true; if (e.state is not ("idle" or "dormant")) HardReset(e); } continue; } e.asleep = false; if (e.poiseT > 0) e.poiseT -= dt; else if (e.state != "stagger") e.poise = Mathf.Min(e.maxPoise, e.poise + e.maxPoise * .35f * dt);
-            if (e.isBoss) ThinkBoss(e, dt); else Think(e, dt); if (Game.state == "cutscene" || !list.Contains(e)) continue; if (e.alive) Physics(e, dt); if (!list.Contains(e)) continue; Sway(e, dt); e.Sync(); if (e.hidden) continue; e.model.Locomotion(e.atk is { air: true } || e.state == "stagger" ? 0 : e.fwd < -.6f ? -e.speed : e.speed); e.model.Update(dt);
+            if (e.isBoss) ThinkBoss(e, dt); else Think(e, dt); if (Game.state == "cutscene" || !list.Contains(e)) continue; if (e.alive) Physics(e, dt); if (!list.Contains(e)) continue; Alone(() => Sway(e, dt)); e.Sync(); if (e.hidden) continue; e.model.Locomotion(e.atk is { air: true } || e.state == "stagger" ? 0 : e.fwd < -.6f ? -e.speed : e.speed); e.model.Update(dt);
         }
-        if (!cut) { UpdateZones(dt); UpdateRings(dt); UpdateShots(dt); UpdateSpikes(dt); UpdateAfflictions(dt); UpdatePuddles(dt); } Bars(dt);
+        if (!cut) { UpdateZones(dt); UpdateRings(dt); UpdateShots(dt); UpdateSpikes(dt); UpdateAfflictions(dt); Alone(() => UpdatePuddles(dt)); } Bars(dt);
     }
     void Bars(float dt)
     {

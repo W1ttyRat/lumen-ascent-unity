@@ -10,7 +10,8 @@ public class Arena
         ring = new GameObject("Ring").transform; ring.SetParent(root); float F = radius + .6f; int n = Mathf.RoundToInt(F * 2.9f); for (int i = 0; i < n; i++) { var p = c + U.Dir(i * U.Tau / n) * F; p.y = Mathf.Max(c.y - .3f, Game.phys.Ground(p.x, p.z, c.y + .8f) - .1f); float w = .55f + .12f * Mathf.Sin(i * 5.1f); var g = PropLibrary.Make("arena_rock", ring); g.transform.SetPositionAndRotation(p, Quaternion.Euler(0, i * 137.5f, 0)); g.transform.localScale = new Vector3(w, .9f + .22f * Mathf.Sin(i * 3.7f), w); }
         mat = Fx.Mat("Veil"); mat.SetVector("_Col", l.music switch { "frost" => U.Hex(0x8adcff), "ember" => U.Hex(0xff8a40), _ => U.Hex(0xa8ff8a) }); veil = Fx.New("veil", Fx.Tube(Vector2.one * F), mat, root); veil.transform.position = c.Up(-.2f); veil.transform.localScale = new Vector3(1, 7, 1); ring.gameObject.SetActive(false); veil.SetActive(false);
     }
-    void Crush(Rock r) { r.hp = 0; r.solid.disabled = true; r.go.SetActive(false); var p = r.pos.Up(1.4f); Fx.Burst("stone", p, null, 2.6f, default, 40); Fx.Burst("dust", p, null, 2.4f, default, 26); Game.sound.Play("stone_crumble", 1, r.pos); Fx.Shake(.25f, .3f); }
+    public IEnumerable<int> Broken { get { for (int i = 0; i < rocks.Count; i++) if (rocks[i].hp == 0) yield return i; } } public void Break(int i) { if (i < rocks.Count && rocks[i].hp > 0) Crush(rocks[i]); }
+    void Crush(Rock r) { bool on = Net.rec; Net.rec = false; Net.Rock(rocks.IndexOf(r)); r.hp = 0; r.solid.disabled = true; r.go.SetActive(false); var p = r.pos.Up(1.4f); Fx.Burst("stone", p, null, 2.6f, default, 40); Fx.Burst("dust", p, null, 2.4f, default, 26); Game.sound.Play("stone_crumble", 1, r.pos); Fx.Shake(.25f, .3f); Net.rec = on; }
     public void Update(float dt)
     {
         var b = Game.foes.boss; bool on = b is { alive: true, active: true }, show = Game.state != "cutscene"; root.gameObject.SetActive(show); if (!show) return; int stage = on ? b.phase : 0; if (stage != phase || who != b) { foreach (var r in rocks) { if (r.hp == 0) { r.up = 0; r.go.SetActive(true); } r.hp = 3; r.press = 0; } phase = stage; who = b; } // what was broken stands again with every stage
@@ -18,7 +19,7 @@ public class Arena
         foreach (var r in rocks)
         {
             if (r.hp == 0) continue; if (r.up < 1) { if (r.up > 0 || U.Flat(Game.player.pos, r.pos) > R + 1) r.up = Mathf.Min(1, r.up + dt / .9f); r.go.transform.position = r.pos.Up(-H * (1 - r.up) * (1 - r.up)); if (r.up > .3f) r.solid.disabled = false; if (r.up < 1) continue; }
-            if (!on || b.pos.y > r.pos.y + H) continue; if (U.Flat(b.pos, r.pos) >= b.radius + R + .25f) r.press = 0; else if (b.atk is { rush: true } || (r.press += dt) > .8f) Crush(r); // a charge goes straight through, a stubborn boss breaks it down
+            if (!on || Net.Client || b.pos.y > r.pos.y + H) continue; if (U.Flat(b.pos, r.pos) >= b.radius + R + .25f) r.press = 0; else if (b.atk is { rush: true } || (r.press += dt) > .8f) Crush(r); // a charge goes straight through, a stubborn boss breaks it down
         }
     }
     /** Keeps the hero inside while the fight lasts. */

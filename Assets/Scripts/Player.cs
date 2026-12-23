@@ -21,13 +21,13 @@ public class Player : IHero
     float comboT, attackBuf, heavyBuf, jumpBuf, dodgeBuf, abilityBuf, iframes, grace, stun, stunImmune, rootT, pushT, hitStop, blockT, pressGap = 9, staminaDelay, combatT = 99, shieldT, potionCd, slowT, climbCd, climbPush, climbPhase, mT, stepDist, healAcc, airT, seenHp;
     Phys phys => Game.phys; public Color Tint => element != null ? Rpg.Elements[element].color : color; static void Say(string s) => Game.ui.Toast(s, "warn"); static bool Valid(Foe e) => e != null && e.alive && e.hp > 0 && !e.hidden;
 
-    public Player() { marker = Fx.New("lock-on", Fx.Quad, Fx.Mat("Marker")); marker.SetActive(false); }
+    public Player() { model.mine = true; marker = Fx.New("lock-on", Fx.Quad, Fx.Mat("Marker")); marker.SetActive(false); }
 
     // ---------------------------------------------------------------- looks
     public void Refresh()
     {
         var r = Game.rpg; var w = r.Worn("weapon"); int sum = 0; foreach (var s in new[] { "helm", "chest", "gloves", "boots" }) sum += r.Worn(s)?.tier ?? 0; int armor = Mathf.Clamp(Mathf.Max(r.Worn("chest")?.tier ?? 0, Mathf.RoundToInt(sum / 4f)), 0, 4), tier = w?.tier ?? 0; kindId = w?.kind ?? "sword"; element = w?.element; if (element == "") element = null; kind = Rpg.Weapons[kindId];
-        string look = $"{tier}{kindId}{element}{armor}{r.skin}"; if (look == shown) return; shown = look; model.SetWeapon(tier, kindId, element); model.SetArmor(armor); model.SetSkin(r.skin); color = Array.Find(Rpg.Skins, s => s.id == r.skin)?.color ?? color; (trail ??= new Fx.Trail(model.weaponBase, model.weaponTip, Tint, .18f)).SetColor(Tint);
+        string look = $"{tier}{kindId}{element}{armor}{r.skin}"; if (look == shown) return; shown = look; Net.Look(tier, kindId, element, armor, r.skin); model.SetWeapon(tier, kindId, element); model.SetArmor(armor); model.SetSkin(r.skin); color = Array.Find(Rpg.Skins, s => s.id == r.skin)?.color ?? color; (trail ??= new Fx.Trail(model.weaponBase, model.weaponTip, Tint, .18f)).SetColor(Tint);
     }
     void Popup(float n, bool heal = false) { if (heal) Fx.Healed(Mid, n); else Fx.Hurt(Mid, n); }
 
@@ -141,6 +141,10 @@ public class Player : IHero
         body.vel += d * kb; pushT = .18f; iframes = blocked ? .12f : .4f; Lose(dmg, from, blocked); if (!blocked && dmg >= 1) { model.HitFlash(); Game.ui.Pulse("damage", Mathf.Clamp(dmg / maxHp * 3, .25f, 1)); Popup(dmg); Fx.Shake(heavy ? .4f : .16f, .2f); }
         if (!blocked && alive) Game.rpg.Unleash("frost", pos); if (alive && !blocked) { if (root > 0) rootT = root; bool armored = action?.kind == "charge" || action?.name == "heavy"; if (heavy || dmg > maxHp * .2f && stunImmune <= 0 && !armored) { climbCd = .4f; Interrupt(heavy ? .55f : .32f); } else if (action == null && !climbing) model.Play("hit", .28f); } return blocked ? "blocked" : "hit";
     }
+    /** The host saw this blow parried. */
+    public void Expect() { if (!blocking) return; parryReady = true; blockT = 0; }
+    /** What friends need to show this hero. */
+    public void Write(System.IO.BinaryWriter w) => Friend.Write(w, new Friend.State { pos = pos, vel = body.vel, yaw = yaw, phase = climbPhase, hp = hp, max = maxHp, flags = (alive ? 1 : 0) | (body.onGround || airT < .08f ? 2 : 0) | (climbing ? 4 : 0) | (blocking ? 8 : 0) | (sprinting ? 16 : 0) | (iframes > 0 || grace > 0 || mantling || !Game.Live ? 32 : 0) | (blocking && parryReady && blockT <= ParryWindow ? 64 : 0) });
     /** Sets the hero on fire: 4 to 6 health a second. Touching fire again starts the count over, it never stacks. */
     public void Burn(int seconds) { if (!alive || iframes > 0 || grace > 0 || mantling) return; if (burnN == 0) { burnT = 1; Fx.Burst("fire", pos.Up(.3f), null, .35f, default, 6); } burnN = seconds; }
     void UpdateBurn(float dt) { if (burnN == 0 || (burnT -= dt) > 0) return; burnT += 1; burnN--; int n = Random.Range(4, 7); Popup(n); Game.ui.Pulse("damage", .25f); Fx.Burst("fire", pos.Up(.3f), null, .35f, default, 6); Lose(n, null, false, false); }

@@ -25,7 +25,7 @@ public class World
 
     void Open(Chest c)
     {
-        var r = Game.rpg; c.open = true; if (c.mimic) { c.t = 1; c.go.SetActive(false); c.solid.disabled = true; if (Net.Client) Net.Mimic(c.at.pos, c.at.yaw * Mathf.Deg2Rad, r.level); else Game.foes.Mimic(c.at.pos, c.at.yaw * Mathf.Deg2Rad, r.level).drops = c.at.tier > 0 ? 2 : 1; return; }
+        var r = Game.rpg; c.open = true; if (c.mimic) { c.t = 1; c.go.SetActive(false); c.solid.disabled = true; if (Net.Client) Net.Mimic(c.at.pos, c.at.yaw * Mathf.Deg2Rad, r.level, c.at.tier > 0 ? 2 : 1); else Game.foes.Mimic(c.at.pos, c.at.yaw * Mathf.Deg2Rad, r.level).drops = c.at.tier > 0 ? 2 : 1; return; }
         Game.sound.Play("chest", 1, c.at.pos); Fx.Burst("pickup", c.at.pos.Up(.8f), Gold); if (level.world == 3 && U.Chance(.2f)) r.Unlock("wild"); var it = r.Roll(r.level, c.at.tier > 0 ? "boss" : "chest"); if (it != null) r.Add(it); r.AddGold(20 + Random.Range(0, 21) + r.level * 6);
     }
     void Take(Pick l) { var r = Game.rpg; l.taken = true; l.go.SetActive(false); float k = Random.value; var it = k < .12f ? r.Roll(r.level, "chest", true) : null; if (it != null) r.Add(it); else if (k > .65f || !r.AddPotion()) r.AddGold(15 + Random.Range(0, 21) + r.level * 5); else Game.ui.Toast("A potion", "good"); Fx.Burst("pickup", l.pos.Up(.3f), Gold); Game.sound.Play("pickup", 1, l.pos); }
@@ -73,6 +73,8 @@ public class Quest
     }
     public void Slain(int spawn) { if (spawn >= 0) Count(marks.FindIndex(m => m.spawn == spawn)); }
     public bool Back => back; public bool Lit(Vector3 p) => marks.Exists(m => m.done && m.pos == p);
+    /** Joining later: what the party has done already. */
+    public void Catch(int mask, bool gone) { if (!gone) { for (int i = 0; i < marks.Count; i++) if ((mask >> i & 1) != 0) Count(i, false); return; } foreach (var m in marks) { m.done = true; m.beam.SetActive(false); if (task.kind == "collect") m.go.gameObject.SetActive(false); } n = marks.Count; back = true; if (!open) Unseal(); }
     public int Mask { get { int k = 0; for (int i = 0; i < marks.Count; i++) if (marks[i].done) k |= 1 << i; return k; } }
     /** The way opens; everyone in the party gets the reward. */
     public void Open(bool tell = true)

@@ -3,19 +3,19 @@ using System.Collections.Generic; using UnityEngine; using UnityEngine.InputSyst
 public class Controls
 {
     readonly HashSet<string> held = new(), before = new(), taps = new(); public Vector2 move, look; public float wheel; float shiftAt; public bool fake; // fake: driven by the play-through check
-    public bool Down(string a) => held.Contains(a); public bool Pressed(string a) => taps.Contains(a) || held.Contains(a) && !before.Contains(a); public void Hold(string a) => held.Add(a); public void Tap(string a) => taps.Add(a);
+    public bool Down(string a) => held.Contains(a); public bool Pressed(string a) => taps.Contains(a) || held.Contains(a) && !before.Contains(a); public void Hold(string a) => held.Add(a); public void Tap(string a) { taps.Add(a); if (fake && !Game.manual) queued.Add(a); } readonly HashSet<string> queued = new();
     /** Forgets what was pressed, so a key that closed a menu does nothing in the game. */
     public void Swallow() { taps.Clear(); foreach (var a in held) before.Add(a); }
     readonly HashSet<string> heldNow = new(), tapsNow = new(); Vector2 moveNow, lookNow; float wheelNow;
     /** While a menu is open and friends play on, the hero hears no keys. */
     public void Mute(bool on)
     {
-        if (on) { heldNow.Clear(); heldNow.UnionWith(held); tapsNow.Clear(); tapsNow.UnionWith(taps); moveNow = move; lookNow = look; wheelNow = wheel; if (Game.state != "timing") { held.Clear(); taps.Clear(); } else { held.RemoveWhere(a => a != "jump"); taps.RemoveWhere(a => a != "jump"); } move = look = Vector2.zero; wheel = 0; }
+        if (on) { heldNow.Clear(); heldNow.UnionWith(held); tapsNow.Clear(); tapsNow.UnionWith(taps); moveNow = move; lookNow = look; wheelNow = wheel; held.Clear(); taps.Clear(); move = look = Vector2.zero; wheel = 0; }
         else { held.UnionWith(heldNow); taps.UnionWith(tapsNow); move = moveNow; look = lookNow; wheel = wheelNow; }
     }
     public void Read()
     {
-        before.Clear(); before.UnionWith(held); held.Clear(); taps.Clear(); look = Vector2.zero; wheel = 0; if (fake) return; move = Vector2.zero; var k = Keyboard.current; var m = Mouse.current; var g = Gamepad.current; void On(string a, params ButtonControl[] b) { foreach (var x in b) if (x.isPressed) { held.Add(a); if (x.wasPressedThisFrame) taps.Add(a); } }
+        before.Clear(); before.UnionWith(held); held.Clear(); taps.Clear(); look = Vector2.zero; wheel = 0; if (fake) { taps.UnionWith(queued); queued.Clear(); return; } move = Vector2.zero; var k = Keyboard.current; var m = Mouse.current; var g = Gamepad.current; void On(string a, params ButtonControl[] b) { foreach (var x in b) if (x.isPressed) { held.Add(a); if (x.wasPressedThisFrame) taps.Add(a); } }
         if (k != null)
         {
             move = new Vector2((k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0) - (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0), (k.wKey.isPressed || k.upArrowKey.isPressed ? 1 : 0) - (k.sKey.isPressed || k.downArrowKey.isPressed ? 1 : 0)); On("jump", k.spaceKey); On("sprint", k.leftShiftKey, k.rightShiftKey); On("dodge", k.cKey); On("block", k.fKey); On("ability1", k.digit1Key, k.numpad1Key); On("ability2", k.digit2Key, k.numpad2Key); On("ability3", k.digit3Key, k.numpad3Key); On("ability4", k.digit4Key, k.numpad4Key); On("potion", k.qKey); On("interact", k.eKey); On("inventory", k.iKey, k.tabKey); On("skills", k.kKey); On("pause", k.escapeKey, k.pKey); On("lockon", k.tKey);

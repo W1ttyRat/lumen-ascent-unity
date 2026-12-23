@@ -12,7 +12,7 @@ public class Sound
     AudioSource Src(string name, string clip = null, int i = 0) { var s = new GameObject(name).AddComponent<AudioSource>(); s.transform.SetParent(root); s.playOnAwake = false; s.volume = 0; if (clip != null && clips.TryGetValue(clip, out var l) && l.Count > i) s.clip = l[i]; return s; }
     public void Volumes() { var s = Game.settings; float C(float v) => Mathf.Pow(v, 1.6f); AudioListener.volume = C(s.master); sfx = C(s.sfx); music = C(s.music); }
     public void Play(string name, float volume = 1, Vector3? pos = null, float rate = 1)
-    {
+    { if (Net.rec) Net.Sound(name, volume, pos, rate);
         if (!clips.TryGetValue(name, out var l)) { if (Application.isEditor) Debug.LogWarning("no sound " + name); return; } float now = Time.unscaledTime; if (last.TryGetValue(name, out float t) && now - t < .04f && !Game.manual) return; last[name] = now; AudioSource v = null; foreach (var s in voices) { if (!s.isPlaying) { v = s; break; } if (v == null || s.time > v.time) v = s; }
         int i = l.Count > 1 ? turn[name] = (turn.GetValueOrDefault(name) + Random.Range(1, l.Count)) % l.Count : 0; v.clip = l[i]; v.volume = volume * sfx; v.pitch = rate * (name.StartsWith("ui") || name.StartsWith("loot") || name is "levelup" or "checkpoint" ? 1 : Random.Range(.95f, 1.05f)); v.spatialBlend = pos != null ? .92f : 0; v.transform.position = pos ?? Vector3.zero; v.Play();
     }
