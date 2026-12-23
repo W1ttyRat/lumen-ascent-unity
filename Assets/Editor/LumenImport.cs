@@ -121,6 +121,7 @@ public static class LumenImport
                 case "aN": m.SetUVs(2, V4(f, a.size)); break;
             }
         }
+        if (one == null && j.name.StartsWith("terrain") && !j.attrs.Any(a => a.name == "aMat")) one = new Vector4[n]; // without it the shader reads the first uv set
         if (one != null) m.SetUVs(1, one); m.SetColors(colors);
         if (skin)
         {
