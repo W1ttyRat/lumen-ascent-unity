@@ -19,7 +19,7 @@ public partial class Foes
         new Attack { name = "icicles", min = 2.5f, max = 40, dur = 1.6f, recover = 1, w = 3, cd = 4, run = (e, def) => { int n = e.phase > 1 ? 3 : 2; var a = Begin(e, def, n + .6f, (_, dt) => { Advance(e, dt, 2.2f); if (Up) FaceHero(e, dt, 4); }); a.turn = false; for (int i = 0; i < n; i++) { int k = i; a.cues.Add((i, _ => Anim(e, "cast", 1.4f))); a.cues.Add((i + .7f, _ => Fan(e, "iceshard", 5 + k % 2, .9f, 14, .7f, 1.6f, .3f))); } } },
         new Attack { name = "avalanche", min = 3.5f, max = 22, dur = 1.9f, recover = 1.6f, w = 3, cd = 7, run = (e, def) =>
         {
-            Anim(e, "slam", 2.2f); const float T = .75f; Begin(e, def, 2.2f, (at, dt) => { if (!at.air) Halt(e, dt); }, (.35f, at =>
+            Anim(e, "leap", 2.2f); const float T = .75f; Begin(e, def, 2.2f, (at, dt) => { if (!at.air) Halt(e, dt); }, (.35f, at =>
             {
                 var to = Landing(e, Lead(.35f)); e.yaw = U.Yaw(to - e.pos); at.turn = false; at.air = true; e.mv = (to - e.pos).Y(0) / T; e.body.vel.y = Phys.Gravity * T * .5f + (to.y - e.pos.y) / T; e.body.onGround = false;
                 Lay(new Zone { e = e, pos = to, radius = 3.6f, delay = T, mult = 1.35f, atk = at, big = true, shake = .5f, strike = _ => { at.air = false; e.mv = Vector3.zero; if (e.phase < 2) return; for (int i = 0; i < 10; i++) Shoot(e, "iceshard", to.Up(1.1f), U.Dir(i / 10f * U.Tau) * 11, .5f, 0, .25f, 1.3f, 2); Snd("ice_hit", to); } });

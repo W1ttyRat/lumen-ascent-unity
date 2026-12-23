@@ -177,7 +177,7 @@ async function exportFoe(G, type, make) {
   if (type === 'dragon' || type === 'unbound') for (const [name, fall] of [['air', 0], ['dive', 24]]) { // on the wing: four full beats, and a dive with the wings folded
     m.setLocomotion(0, 1); const f = [], step = 1 / 30, n = Math.round((8 * Math.PI) / 6.2 / step), go = () => { m.object.position.y -= fall * step; m.update(step); }; for (let i = 0; i < 90; i++) go(); for (let i = 0; i < n + 12; i++) { f.push(bk.frame()); go(); } bk.clip(name, bk.loop(f, n), { seconds: n * step }); m.object.position.y = 0;
   }
-  m.setLocomotion(0); run(60); const names = flat ? Object.keys(m.D.clips) : ['attack1', 'attack2', 'slam', 'charge', ...(type === 'kitsune' ? ['float'] : []), 'cast', 'roar', 'hit', 'stagger', 'spawn', 'die']; 
+  m.setLocomotion(0); run(60); const names = flat ? Object.keys(m.D.clips) : ['attack1', 'attack2', 'slam', 'charge', ...(type === 'kitsune' ? ['float'] : type === 'jotunn' ? ['leap'] : []), 'cast', 'roar', 'hit', 'stagger', 'spawn', 'die']; 
   for (const a of names) { const x = a === 'die' ? make(G) : m, B = x === m ? bk : new Baker(b, x.object, (() => { let s; x.object.traverse((o) => { if (o.isSkinnedMesh) s = o.skeleton; }); return s.bones; })(), flat); for (let i = 0; i < 40; i++) x.update(0.1); x.play(a, 8); const f = [], glow = []; for (let i = 0; i <= 80; i++) { x.update(i ? 0.1 : 1e-5); if (i % 2 === 0) { f.push(B.frame()); glow.push(flat ? x.U.glow.value : 1); } } B.clip(a, f, { full: flat && m.D.clips[a].full ? 1 : 0, glow }); }
   const mz = m.muzzle || { parent: skel.bones[0], position: new THREE.Vector3(0, m.height * 0.6, 0) }; bk.save(skel, { height: m.height, radius: m.radius, muzzle: { bone: mz.parent.name, pos: mx(mz.position) } }); await b.save(); m.dispose?.();
 }
