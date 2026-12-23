@@ -1,7 +1,7 @@
 // Everything that flashes: particle bursts, marks and warnings on the ground, weapon trails, projectiles, damage numbers, beacons, fireflies and camera shake.
 using System; using System.Collections.Generic; using UnityEngine; using UnityEngine.Rendering; using Random = UnityEngine.Random;
 
-public static class Fx
+public static partial class Fx
 {
     const int Glow = 0, Streak = 1, Smoke0 = 2, Flame0 = 5, RingF = 7, Star = 10, Chunk = 11, Shard = 12, Flash0 = 13, Drop = 14, Ember = 15; const float NoFloor = -9999;
     struct Part { public Vector4 a0, a1, a2, a3, a4, a5; }
@@ -118,7 +118,7 @@ public static class Fx
 
     // ---------------------------------------------------------------- domes and short lights
     class Shell { public GameObject go; public Material mat; public float t0, dur, r; public bool on; } static readonly List<Shell> shells = new(); class Lamp { public Light l; public float k, t0, dur = 1; public Shot owner; } static readonly List<Lamp> lights = new();
-    static void Dome(Vector3 p, Color c, float k, float r, float sec) { var s = shells[0]; foreach (var x in shells) { if (!x.on) { s = x; break; } if (x.t0 < s.t0) s = x; } s.on = true; s.t0 = time; s.dur = sec; s.r = r; s.go.transform.position = p; s.mat.SetVector("_Col", c * k); }
+    public static void Dome(Vector3 p, Color c, float k, float r, float sec) { var s = shells[0]; foreach (var x in shells) { if (!x.on) { s = x; break; } if (x.t0 < s.t0) s = x; } s.on = true; s.t0 = time; s.dur = sec; s.r = r; s.go.transform.position = p; s.mat.SetVector("_Col", c * k); }
     static Color Full(Color c, float k = 1) { float m = Mathf.Max(c.r, c.g, c.b, .01f); return new Color(c.r / m * k, c.g / m * k, c.b / m * k); }
     public static void Flash(Vector3 p, Color c, float k, float sec, float range = 14) { k /= Mathf.PI; Lamp b = null; foreach (var x in lights) if (x.owner == null && (b == null || x.l.intensity < b.l.intensity)) b = x; if (b == null || b.l.intensity > k * 2) return; b.k = k; b.t0 = time; b.dur = sec; b.l.range = range; b.l.color = Full(c).gamma; b.l.transform.position = p.Up(.4f); b.l.intensity = k; }
 
@@ -130,7 +130,7 @@ public static class Fx
     {
         if (Net.rec) { Net.Burst(kind, p, color, scale, along, count); Net.rec = false; Burst(kind, p, color, scale, along, count); Net.rec = true; return; }
         if (Game.cam && (Game.cam.transform.position - p).sqrMagnitude > 14400) return; S = Mathf.Clamp(scale, .05f, 6); C = color ?? Def[kind]; dir = along.normalized; N = Mathf.Clamp(count / 20, .05f, 4); float g = Game.phys.Ground(p.x, p.z, p.y + .6f, .15f); FL = g > p.y - 25 ? g : NoFloor;
-        if (kind is "levelup" or "heal" or "nova" or "slam" && FL > p.y - 2) p.y = FL; Make(kind, p); S = N = 1; dir = default;
+        if (kind is "levelup" or "heal" or "nova" or "dawnlight" or "sky" or "hearth" or "slam" && FL > p.y - 2) p.y = FL; Make(kind, p); S = N = 1; dir = default;
     }
     static void Make(string kind, Vector3 p)
     {
@@ -166,6 +166,7 @@ public static class Fx
                 Flash(p, Hot, 160, .5f, 20); Shine(p, Hot, 2.2f, 3.2f, .14f, Flash0, 1.6f); Shine(p, C, .8f, 4.2f, .35f); Flames(p, C, 1.5f, 30, 1.8f, 5.5f, .4f, 2.4f, 1.15f, 1.9f); Flames(p, Hot, 1.4f, 10, 1.4f, 2, .25f, len: .7f); Sparks(p, C, 3.8f, 50, 13, 1.3f, 1.6f, up: .4f); Smoke(p, .055f, .05f, .048f, .72f, 15, 1.9f, 1.8f, 3, 2.4f, .6f); Debris(p, Stone, 14, 10, up: .9f);
                 if (FL > p.y - 2) { Mark(0, Gnd(p), 3.6f * S, .5f, C, 1.6f); Mark(1, Gnd(p), 1.9f * S, 3, C, 1.1f); DustRing(p, .3f, .27f, .24f, .36f, 12, 7, size: 1.1f); } break;
             case "magic": Shine(p, C, 1.6f, 1.5f, .28f); Shine(p, C, 1.6f, .4f, .3f, RingF, 4.4f); Motes(p, C, 3, 30, .3f, swirl: 2, away: 1.8f, rise: .9f, wob: .3f, stars: .25f); Sparks(p, C, 2.8f, 12, 6, g: 2, cool: 0); break;
+            default: Class(kind, p); break;
         }
     }
 

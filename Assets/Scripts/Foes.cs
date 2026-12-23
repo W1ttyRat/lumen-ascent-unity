@@ -13,7 +13,7 @@ public class Move { public Attack def; public float t, dur, wind, w; public int 
 public class Foe
 {
     public string type, state = "idle", token, last; public Kind def; public FoeModel model; public int level, phase = 1, xp, gold, drops = 1, spawn = -1; public readonly Body body = new(); public Vector3 pos { get => body.pos; set => body.pos = value; }
-    public int id; public IHero prey; public bool guard, guarding, champion; public Vector3 seenFrom, seenTo; public float seen = 1, bob, blinkT = 2, yaw, homeYaw, hp, maxHp, full, damage, armor, height, radius, patrol, t, stateDur, cool, poise, maxPoise, poiseT, vulnerable = 1, losT, detour, detourT, blocked, wanderT, barT, barHp = 1, dead, rest = 1, wait, stalk, away, burnT, burnD, burnN, chillT, iceT, speed, planT, stepT, roarT, vyaw, lean, bank, hop, fwd, step, sink, sinkFrom, sinkTo; public int side = 1, same;
+    public int id; public IHero prey, dare; public float dareT; public bool guard, guarding, champion; public Vector3 seenFrom, seenTo; public float seen = 1, bob, blinkT = 2, yaw, homeYaw, hp, maxHp, full, damage, armor, height, radius, patrol, t, stateDur, cool, poise, maxPoise, poiseT, vulnerable = 1, losT, detour, detourT, blocked, wanderT, barT, barHp = 1, dead, rest = 1, wait, stalk, away, burnT, burnD, burnN, chillT, iceT, speed, planT, stepT, roarT, vyaw, lean, bank, hop, fwd, step, sink, sinkFrom, sinkTo; public int side = 1, same;
     public bool alive = true, hidden, active, summoned, asleep, los, brood, pendingPhase, isBoss, quick, landed; public (float half, float mult, bool heavy, float knock)? ram; public Vector3 home, wander, mv, kb, prev; public Move atk; public Attack plan; public readonly Dictionary<string, float> cds = new(); public Vector3 Mid => pos.Up(Mathf.Min(height * .55f, 2)); public string name => def.name;
     public void Sync() => model.root.SetPositionAndRotation(pos.Up(hop - sink), Quaternion.Euler(lean * Mathf.Rad2Deg, vyaw * Mathf.Rad2Deg, bank * Mathf.Rad2Deg));
     public void Settle() { vyaw = yaw; lean = bank = hop = fwd = 0; Sync(); }
@@ -333,10 +333,16 @@ public partial class Foes
         }
         e.blinkT = 1; return false;
     }
+    /** A hero dares the enemies around them: for some seconds they fight nobody else. Returns how many heard it. */
+    public int Taunt(IHero h, float r, float sec)
+    {
+        int n = 0; foreach (var e in list) if (e.alive && !e.hidden && !e.OutOfReach && U.Flat(e.pos, h.pos) < r + e.radius && Mathf.Abs(e.pos.y - h.pos.y) < 8) { n++; if (Net.Client) continue; e.dare = h; e.dareT = time + sec; if (e.atk == null) e.prey = h; if (!e.isBoss && e.state is "idle" or "return" or "notice") { Set(e, "chase"); e.blocked = 0; } }
+        if (Net.Client && n > 0) Net.Taunt(r, sec); return n;
+    }
     /** Each enemy goes for the nearest hero and sticks with that choice while attacking. */
     void Pick(Foe e)
     {
-        if (Game.heroes.Count > 1 && (e.atk == null || e.prey is not { alive: true })) { IHero b = null; float bd = 1e9f; foreach (var h in Game.heroes) { if (!h.alive) continue; float d = (h.pos - e.pos).sqrMagnitude * (h == e.prey ? .5f : 1); if (d < bd) { bd = d; b = h; } } e.prey = b ?? e.prey; }
+        if (Game.heroes.Count > 1 && (e.atk == null || e.prey is not { alive: true })) { IHero b = null; float bd = 1e9f; foreach (var h in Game.heroes) { if (!h.alive) continue; float d = (h.pos - e.pos).sqrMagnitude * (h == e.prey ? .5f : 1); if (d < bd) { bd = d; b = h; } } e.prey = time < e.dareT && e.dare is { alive: true } ? e.dare : b ?? e.prey; }
         P = Game.heroes.Count > 1 ? e.prey ?? Game.player : Game.player;
     }
     /** The hunt's prey: bigger, tougher and marked. */
@@ -426,10 +432,10 @@ public partial class Foes
     /** One blow from the hero. Returns what it took, 0 when nothing was hit. */
     public float Damage(Foe e, float mult, Blow o)
     {
-        if (e == null || !e.alive || e.hidden || e.OutOfReach || !list.Contains(e)) return 0; var (raw, crit) = Game.rpg.Damage(mult); float amount = Game.rpg.FoeMitigate(raw * e.vulnerable, e.armor); var d = (o.dir != default ? o.dir : e.pos - Game.player.pos).Y(0); d = d.sqrMagnitude < 1e-6f ? U.Dir(e.yaw) : d.normalized;
+        if (e == null || !e.alive || e.hidden || e.OutOfReach || !list.Contains(e)) return 0; var (raw, crit) = Game.rpg.Damage(mult, o.kind); if (e.chillT > 0) raw *= 1 + Game.rpg.Sum("brittle"); float amount = Game.rpg.FoeMitigate(raw * e.vulnerable, e.armor); var d = (o.dir != default ? o.dir : e.pos - Game.player.pos).Y(0); d = d.sqrMagnitude < 1e-6f ? U.Dir(e.yaw) : d.normalized;
         float poise = o.stagger <= 5 ? o.stagger > 0 ? o.stagger * 60 : 18 * mult : o.stagger; var at = (e.pos - d * (e.radius * .8f)).Up(Mathf.Min(e.height * .6f, 2.2f)); if (e.isBoss && e.state is "intro" or "phase") amount *= .4f; else if (e.isBoss && e.state == "downed") amount *= .01f; // on its knees only the execution counts
         bool blocked = false; if (e.guarding && -Vector3.Dot(d, U.Dir(e.yaw)) > .35f) { if (o.kind is "heavy" or "nova" or "reflect" || poise >= 45) { poise = -1; Fx.Burst("parry", at); Snd("shield_break", at); } else { blocked = true; crit = false; amount *= .12f; poise = 0; o.knock = 1.5f; Fx.Burst("spark", at, null, 1, default, 12); Snd("block", at); } } // a raised shield: only heavy blows get through
-        amount = Mathf.Max(1, Mathf.Round(amount)); e.barT = 5; e.model.Flash(); e.model.motion.Jolt(d, blocked ? .4f : crit ? 1.3f : .8f); if (!blocked) Fx.Burst(crit ? "crit" : "hit", at, null, 1, d.Y(.3f)); if (!blocked && Flesh(e) == "hit_flesh") Fx.Burst("blood", at, null, .8f, d.Y(.3f), 12); Fx.Number(at.Y(e.pos.y + Mathf.Min(e.height, 3.2f) + .2f), amount, crit);
+        amount = Mathf.Max(1, Mathf.Round(amount)); e.barT = 5; e.model.Flash(); e.model.motion.Jolt(d, blocked ? .4f : crit ? 1.3f : .8f); if (!blocked) Fx.Burst(crit ? "crit" : "hit", at, null, 1, d.Y(.3f)); if (!blocked && Game.rpg.cls.hit is { } own) Fx.Burst(own, at, Game.rpg.cls.color, .8f, d.Y(.3f)); if (!blocked && Flesh(e) == "hit_flesh") Fx.Burst("blood", at, null, .8f, d.Y(.3f), 12); Fx.Number(at.Y(e.pos.y + Mathf.Min(e.height, 3.2f) + .2f), amount, crit);
         if (!blocked) Snd(Flesh(e), at, crit ? 1.1f : .95f); if (crit) Snd("crit", at, .8f); else if (!e.isBoss && U.Chance(.4f)) Snd("enemy_hurt", at, .6f, e.def.elite ? .65f : e.type is "goblin" or "imp" ? 1.25f : 1); Game.sound.Heat(.15f); Game.ui.Target(e); Game.player.Landed(amount); o.dir = d; if (crit && o.kind != "set") Game.rpg.Unleash("ember", e.pos); if (Net.Client) Net.Hit(e, amount, poise, o, blocked); else Take(e, amount, poise, o, blocked); return amount;
     }
     /** The part of a blow that changes the enemy; with friends only the host does this. poise -1 breaks a shield. */
@@ -450,7 +456,7 @@ public partial class Foes
     /** Everyone in the party gets their own share. */
     public void Reward(Foe e)
     {
-        var r = Game.rpg; r.Killed(); Game.I.Killed(e); r.AddGold(e.gold); if (!e.summoned) for (int k = 0; k < (e.isBoss ? 2 : Mathf.Min(1, e.drops)); k++) { var it = e.isBoss ? r.RollSet(e.level) : r.Roll(e.level, e.def.loot); if (it != null) r.Add(it); } r.AddXp(e.xp); if (e.isBoss) Game.I.BossDied(e);
+        var r = Game.rpg; r.Killed(e.pos); Game.I.Killed(e); r.AddGold(e.gold); if (!e.summoned) for (int k = 0; k < (e.isBoss ? 2 : Mathf.Min(1, e.drops)); k++) { var it = e.isBoss ? r.RollSet(e.level) : r.Roll(e.level, e.def.loot); if (it != null) r.Add(it); } r.AddXp(e.xp); if (e.isBoss) Game.I.BossDied(e);
     }
     void Corpse(Foe e, float dt) { float was = e.dead, t0 = e.isBoss ? 2.4f : 1.5f, T = e.isBoss ? 1.8f : 1.2f; e.dead += dt; if (was < t0 && e.dead >= t0) Fx.Burst("death", e.pos.Up(e.height * .3f), e.def.color, e.isBoss ? 3 : 1); if (e.dead > t0) e.model.Dissolve(Mathf.Clamp01((e.dead - t0) / T)); if (e.dead > t0 + T) Remove(e); }
 

@@ -18,12 +18,12 @@ public class Run { public float time; public int kills, xp, gold; public bool do
     /** How much tougher enemies are for a party: a boss has a whole life for every hero, the others 60% more for each friend. */
     public static float Crowd(bool boss) => boss ? heroes.Count : 1 + .6f * (heroes.Count - 1);
     /** Does the world go on? With friends it does not wait for menus. */
-    public static bool Live => state == "playing" || Net.On && state is "panel" or "paused" or "timing"; bool seenBoss; float deadT, bossDead, objT; string panel; ColorAdjustments look; float exposure;
+    public static bool Live => state == "playing" || Net.On && state is "panel" or "paused" or "timing"; bool seenBoss; float deadT, bossDead, objT; string panel; ColorAdjustments look; float exposure; Mood mood;
 
     void Awake()
     {
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("en-GB"); I = this; time = 0; state = "menu"; level = levelData; settings ??= Settings.Load(); cam = Camera.main; input = new Controls(); phys = new Phys(level); rpg = new Rpg(); if (Rpg.HasSave) rpg.Load(); sound = new Sound(); ui = new Ui(); Fx.Init(); player = new Player(); heroes.Clear(); heroes.Add(player); arena = new Arena(level); foes = new Foes(level); world = new World(level); cinema = new Cinema(); if (!Net.Client) foes.SpawnLevel();
-        foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None)) if (v.profile.TryGet(out look)) exposure = look.postExposure.value; settings.Apply(); sound.Volumes(); Physics.simulationMode = SimulationMode.Script; player.Spawn(level.start.pos, level.start.yaw * Mathf.Deg2Rad); player.Restore(); sound.Music(level.music); Net.Loaded(); Lock(false); ui.Show("title"); if (again) { again = false; Begin(false); }
+        foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None)) if (v.profile.TryGet(out look)) { exposure = look.postExposure.value; mood = new Mood(stage, v.profile); } settings.Apply(); sound.Volumes(); Physics.simulationMode = SimulationMode.Script; player.Spawn(level.start.pos, level.start.yaw * Mathf.Deg2Rad); player.Restore(); sound.Music(level.music); Net.Loaded(); Lock(false); ui.Show("title"); if (again) { again = false; Begin(false); }
     }
     void OnDestroy() { if (I != this) return; foes.Free(); Fx.Free(); ui.Free(); Dim(0); }
     /** Darkens the picture, for the executions. */
@@ -86,7 +86,7 @@ public class Run { public float time; public int kills, xp, gold; public bool do
     public void Step(float dt)
     {
         var s = state; if (s is not ("paused" or "panel" or "loading")) time += dt; if (s is "playing" or "panel" or "paused") { if (input.Pressed("pause")) { if (s == "playing") Pause(); else ui.Back(); } else if (input.Pressed("inventory")) Panel("inventory"); else if (input.Pressed("skills")) Panel("skills"); }
-        clock = Net.Client ? Net.Clock : clock + (state is "paused" or "panel" or "loading" && !Net.On ? 0 : dt); if (state is "playing" or "dead" || Net.On && state is not ("menu" or "loading") && !Cut)
+        mood?.Update(dt, foes.boss is { alive: true, active: true }); clock = Net.Client ? Net.Clock : clock + (state is "paused" or "panel" or "loading" && !Net.On ? 0 : dt); if (state is "playing" or "dead" || Net.On && state is not ("menu" or "loading") && !Cut)
         {
             bool busy = state is not ("playing" or "dead"); if (busy) input.Mute(true); if (Live) run.time += dt; phys.Drive(clock, foes.Bodies(player.body)); rpg.Update(dt); Net.rec = Net.On; if (state != "cutscene") player.Update(dt); Net.rec = false; foes.Update(dt); if (busy) input.Mute(false); if (player.fallen) Fallen(dt); if (Live) world.quest.Tick(dt); if (state == "playing") { world.Update(dt); Objective(dt); } if (state is "timing" or "cutscene") cinema.Update(dt); Fx.Update(dt); if (state != "cutscene") player.UpdateCamera(dt);
             if (deadT > 0 && (deadT -= dt) <= 0) { Lock(false); ui.Show("death"); } if (bossDead > 0 && (Live || Net.On && state == "dead") && (bossDead -= dt) <= 0) Complete();

@@ -22,7 +22,7 @@ public class Rig
     /** t counts whole clips. A looping clip wraps, others stop at their last frame. */
     public void Sample(RigData.Clip c, float t, float[] o, bool loop, float weight = 1, bool add = false)
     {
-        float f = loop ? Mathf.Repeat(t, 1) * c.frames : Mathf.Clamp01(t) * (c.frames - 1); int a = (int)f, b = a + 1; f -= a; if (a >= c.frames) a = 0; if (b >= c.frames) b = loop ? 0 : a; a = c.offset + a * n * 8; b = c.offset + b * n * 8; var d = data.data;
+        float f = loop ? Mathf.Repeat(t, 1) * c.frames : Mathf.Clamp01(t) * (c.frames - 1); int a = (int)f, b = a + 1; f -= a; if (a >= c.frames) a = 0; if (b >= c.frames) b = loop ? 0 : a; a = c.offset + a * n * 8; b = c.offset + b * n * 8; var d = c.own ?? data.data;
         for (int i = 0; i < n * 8; i += 8)
         {
             float s = d[a + i + 3] * d[b + i + 3] + d[a + i + 4] * d[b + i + 4] + d[a + i + 5] * d[b + i + 5] + d[a + i + 6] * d[b + i + 6] < 0 ? -1 : 1, u = (1 - f) * weight, v = f * weight, w = v * s;

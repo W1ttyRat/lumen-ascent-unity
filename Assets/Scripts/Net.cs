@@ -3,10 +3,10 @@ using System; using System.Collections.Generic; using System.IO; using System.Li
 
 public static partial class Net
 {
-    enum M : byte { Hello, Welcome, Refuse, Players, Travel, Ready, Burst, Sound, Warn, WarnOff, Shot, ShotEnd, Shake, Text, Bolt, Move, Look, Quest, Raise, Reset, Foe, Gone, Act, Killed, Spike, Spill, Wave, Judge, Spare, Arm, Rush, Errand, Rock, Scene, Votes, Cut, Mimics, Taken, Lay, Gift, Hit, Status, Finish, Struck, Vote, Claim, Drop, Give }
+    enum M : byte { Hello, Welcome, Refuse, Players, Travel, Ready, Burst, Sound, Warn, WarnOff, Shot, ShotEnd, Shake, Text, Bolt, Move, Look, Quest, Boon, Raise, Reset, Foe, Gone, Act, Killed, Spike, Spill, Wave, Judge, Spare, Arm, Rush, Errand, Rock, Scene, Votes, Cut, Mimics, Taken, Lay, Gift, Hit, Status, Taunt, Finish, Struck, Vote, Claim, Drop, Give }
     /** One player of the party. The host has a line to everyone, the others only to the host. */
     public class Peer { public byte id; public string name = "Traveller"; public NetworkConnection line; public bool wired, joined, ready; public float age, closing; public readonly Queue<byte[]> queue = new(); public Friend hero; public byte[] look; }
-    const int Version = 4, Packet = 1100; public const int MaxPlayers = 4; const float Beat = 1 / 30f; public const float Glide = .045f; // Glide: how long a friend's screen takes to reach the newest place
+    const int Version = 5, Packet = 1100; public const int MaxPlayers = 4; const float Beat = 1 / 30f; public const float Glide = .045f; // Glide: how long a friend's screen takes to reach the newest place
 
     public static bool Host, Client; public static bool On => Host || Client; public static float Clock; public static byte Me; public static readonly List<Peer> peers = new();
     /** While true, everything seen and heard on this machine is passed on to the friends. */
@@ -75,6 +75,7 @@ public static partial class Net
             case M.Move: { string k = r.ReadString(); Of(who)?.hero?.Move(k, r.F(99)); break; }
             case M.Look: { var x = Of(who); if (x != null) { x.look = b; x.hero?.Look(r); } break; }
             case M.Quest: { int i = r.ReadByte(); Game.world.quest.Heard(i); break; }
+            case M.Boon: { int k = r.ReadByte(); var p = r.V(); float R = Mathf.Clamp(r.F(), 0, 40), a = Mathf.Clamp01(r.F(99)), sec = Mathf.Clamp(r.F(99), 0, 30); int rank = Mathf.Min(r.ReadByte(), 12); if (k < Boons.Length) P.Gift(Boons[k], p, R, a, sec, rank); break; }
             case M.Raise: if (r.ReadByte() == Me) P.Revive(.4f); break;
             case M.Reset: F.Clear(); break;
             case M.Foe: { int id = r.ReadUInt16(); string t = r.ReadString(); int l = r.ReadByte(); var p = r.V(); float y = r.F(9); int s = r.ReadInt16(); F.Welcome(id, t, l, p, y, s, r.ReadBoolean()); break; }
@@ -104,6 +105,7 @@ public static partial class Net
             // the host decides what these do
             case M.Hit: { var e = FoeOf(r); float a = Mathf.Clamp(r.F(1e7f), 0, 1e6f), poise = r.F(9999); var o = new Blow { knock = r.F(99), dir = r.V() }; bool bl = r.ReadBoolean(); if (e == null) break; rec = true; e.model.Flash(); e.model.motion.Jolt(o.dir, .8f); F.Take(e, a, poise, o, bl); break; }
             case M.Status: { var e = FoeOf(r); bool fire = r.ReadBoolean(); float a = Mathf.Clamp(r.F(1e7f), 0, 1e6f); rec = true; if (e != null) F.Status(e, fire, a, r.ReadBoolean()); break; }
+            case M.Taunt: { float R = Mathf.Clamp(r.F(99), 0, 20), sec = Mathf.Clamp(r.F(99), 0, 12); if (from.hero != null) F.Taunt(from.hero, R, sec); break; }
             case M.Claim: { int k = r.ReadByte(), i = r.ReadUInt16(); Game.world.Grant(k, i, who, Mathf.Clamp(r.ReadByte(), 1, 60)); break; }
             case M.Drop: { var p = r.V(); var it = Game.rpg.Parse(r.ReadString()); if (it != null) Game.world.Lay(it, p); break; }
             case M.Give: { byte to = r.ReadByte(); var it = Game.rpg.Parse(r.ReadString()); if (it == null) break; if (to == 0) Receive(from.name, it); else if (Of(to) is { ready: true } x) Gift(x, who, it); else Game.world.Lay(it, from.hero?.pos ?? P.pos); break; }
@@ -157,6 +159,9 @@ public static partial class Net
     public static void Move(string k, float dur) { if (!Party) return; New(M.Move).Write(k); w.Write(dur); Send(); }
     static (int tier, string kind, string element, int armor, string skin)? looks; public static void Look(int tier, string k, string element, int armor, string skin) { looks = (tier, k, element, armor, skin); if (Party) Dress(); }
     static void Dress(Peer to = null) { if (looks is not { } l) return; New(M.Look).Write((byte)l.tier); w.Write(l.kind); w.Write(l.element ?? ""); w.Write((byte)l.armor); w.Write(l.skin); Send(to); }
+    static readonly string[] Boons = { "mend", "glow", "shield", "ward", "rise", "dome", "sanctuary", "fire" };
+    /** Healing, shields and circles that reach friends too; each machine gives them to its own hero. */
+    public static void Boon(string what, Vector3 p, float r, float amount, float sec, int rank) { if (!Party) return; New(M.Boon).Write((byte)Array.IndexOf(Boons, what)); w.Put(p); w.Write(r); w.Write(amount); w.Write(sec); w.Write((byte)rank); Send(); }
     /** This friend is helped up. */
     public static void Raise(byte id) { New(M.Raise).Write(id); Send(); }
     public static void Quest(int i) { if (!Party) return; New(M.Quest).Write((byte)i); Send(); }
@@ -180,6 +185,7 @@ public static partial class Net
     public static void Rush(Foe e, float half, float mult, bool heavy, float knock) { if (!About(e, M.Rush)) return; w.Write(half); w.Write(mult); w.Write(heavy); w.Write(knock); Send(); }
     // guests only
     public static void Hit(Foe e, float amount, float poise, Blow o, bool blocked) { New(M.Hit).Write((ushort)e.id); w.Write(amount); w.Write(poise); w.Write(o.knock); w.Put(o.dir); w.Write(blocked); Send(); }
+    public static void Taunt(float r, float sec) { New(M.Taunt).Write(r); w.Write(sec); Send(); }
     public static void Status(Foe e, bool fire, float amount, bool fin) { New(M.Status).Write((ushort)e.id); w.Write(fire); w.Write(amount); w.Write(fin); Send(); }
     /** What came of a blow against this machine's hero, see Foes.Heard. */
     public static void Struck(int kind, int id, string how) { New(M.Struck).Write((byte)kind); w.Write(id); w.Write((byte)Array.IndexOf(Ends, how)); Send(); }
@@ -234,7 +240,7 @@ public class Friend : IHero
     public void Write(BinaryWriter w) => Write(w, now);
     public void Set(State s) { bool back = !alive && (s.flags & 1) != 0; now = s; from = (s.pos - pos).sqrMagnitude > 16 ? s.pos : pos; k = 0; if (back) { model.Stop(); model.Dissolve(0); model.ResetCape(); } }
     public void Move(string name, float dur) { model.Play(name, dur); if (name == "hit") model.motion.Jolt(-U.Dir(yaw), 1); moveT = 0; moveDur = Mathf.Max(.05f, dur); swing = name.StartsWith("attack") || name == "heavy"; }
-    public void Look(BinaryReader r) { int tier = Mathf.Clamp(r.ReadByte(), 0, 4); string kind = r.ReadString(), el = r.ReadString(); int armor = Mathf.Clamp(r.ReadByte(), 0, 4); string skin = r.ReadString(); if (!Rpg.Weapons.ContainsKey(kind)) return; if (!Rpg.Elements.ContainsKey(el)) el = null; model.SetWeapon(tier, kind, el); model.SetArmor(armor); model.SetSkin(skin); Kind = kind; trail.SetColor(Tint = el != null ? Rpg.Elements[el].color : Array.Find(Rpg.Skins, s => s.id == skin)?.color ?? U.Hex(0x3fe0d0)); }
+    public void Look(BinaryReader r) { int tier = Mathf.Clamp(r.ReadByte(), 0, 4); string kind = r.ReadString(), el = r.ReadString(); int armor = Mathf.Clamp(r.ReadByte(), 0, 4); string skin = r.ReadString(); if (!Rpg.Weapons.ContainsKey(kind)) return; if (!Rpg.Elements.ContainsKey(el)) el = null; model.SetWeapon(tier, kind, el); model.SetArmor(armor); model.SetSkin(skin); Kind = kind; trail.SetColor(Tint = el != null ? Rpg.Elements[el].color : Rpg.Shade(kind, skin)); }
     /** While a scene moves this hero, what their machine says about the place does not count. */
     public void Puppet(float dt, Vector3 at, float y) { acted = true; pos = at; yaw = y; trail.Stop(); model.root.SetPositionAndRotation(at, Quaternion.Euler(0, y * Mathf.Rad2Deg, 0)); model.grounded = true; model.vy = 0; model.climbing = model.blocking = model.sprinting = false; model.Show(true); model.Locomotion(0); model.Update(dt); }
     public void Release() { acted = false; pos = from = now.pos; k = 1; }
