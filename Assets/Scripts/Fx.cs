@@ -11,7 +11,7 @@ public static partial class Fx
         public Batch(int cap, bool alpha) { data = new Part[cap]; for (int i = 0; i < cap; i++) { data[i].a0.w = -100; data[i].a1.w = .01f; } buf = new GraphicsBuffer(GraphicsBuffer.Target.Structured, cap, 96); mat = Mat("Particle"); mat.SetTexture("_Map", Tex("fx_atlas")); mat.SetBuffer("_Parts", buf); if (alpha) mat.EnableKeyword("ALPHA"); mat.renderQueue = alpha ? 3008 : 3010; dirty = true; }
         public void Draw() { if (dirty) { buf.SetData(data); dirty = false; } if (time < until) Graphics.RenderPrimitives(new RenderParams(mat) { worldBounds = Everywhere }, MeshTopology.Triangles, 6, data.Length); }
     }
-    public static readonly Bounds Everywhere = new(Vector3.zero, Vector3.one * 2000);
+    public static readonly Bounds Everywhere = new(Vector3.zero, Vector3.one * 5000);
     static Batch add, alp; public static float time = 1; static Transform root; public static Transform Root => root; static PropLibrary lib; static GraphicsBuffer seeds, nums; static Material ambient, numMat; struct Num { public Vector4 a0, a1, a2, a3; } static readonly Num[] numData = new Num[192]; static int numHead; static float numUntil, side = 1; static bool numDirty;
     public static Material Mat(string n) => new(Shader.Find("Lumen/Fx" + n)); public static Texture2D Tex(string n) => Array.Find(lib.textures, t => t.name.StartsWith(n)); public static Mesh FxMesh(string n) => Array.Find(lib.props, p => p.name == n).mesh;
     public static Material PropMat(string n) => Array.Find(lib.props, p => p.name == n).material;

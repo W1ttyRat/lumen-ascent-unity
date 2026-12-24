@@ -21,7 +21,7 @@ Shader "Lumen/FxVeil"
             half4 frag(V i) : SV_Target
             {
                 float3 v = normalize(_WorldSpaceCameraPos - i.ws); float nv = abs(dot(normalize(i.n), v)), T = _FxTime;
-                float x = i.uv.x * 6.2832, w = .5 + .25 * sin(x * 23 + T * .9) + .25 * sin(x * 41 - T * 1.3 + i.uv.y * 4), a = pow(max(1 - i.uv.y, 0), 1.8) * (.12 + .38 * w) * _K * Soft(i.cs, .5); return half4(_Col.rgb * a, 0);
+                float x = i.uv.x * 6.2832, close = smoothstep(1.5, 9, i.cs.w), w = .5 + .25 * sin(x * 23 + T * .9) + .25 * sin(x * 41 - T * 1.3 + i.uv.y * 4), a = pow(max(1 - i.uv.y, 0), 1.8) * (.12 + .38 * w) * close * _K * Soft(i.cs, .5); return half4(_Col.rgb * a, 0);
             }
             ENDHLSL
         }

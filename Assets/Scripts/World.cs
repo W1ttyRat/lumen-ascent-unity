@@ -1,11 +1,11 @@
-// What stands in the world to be found: chests, potions, sacks, checkpoints and the merchant. The stranger's errand is in Quest.cs.
+// What stands in the world to be found: chests, potions, sacks, checkpoints and the merchant. What lies below the world is in Depths.cs.
 using System.Collections.Generic; using UnityEngine;
 public class World
 {
     class Chest { public LevelData.Spot at; public Transform hinge; public GameObject go; public Material glow; public Solid solid; public bool open, mimic; public float t, asked = -9; } class Pick { public Vector3 pos; public GameObject go; public Transform glint; public bool taken; public float asked = -9; public int id; public Item item; }
-    readonly List<Chest> chests = new(); readonly List<Pick> potions = new(), loot = new(), dropped = new(); int drops; readonly List<Fx.Beacon> beacons = new(); readonly LevelData level; readonly Transform root = new GameObject("Things").transform; public readonly Quest quest; Transform lamp; int active = -1;
+    readonly List<Chest> chests = new(); readonly List<Pick> potions = new(), loot = new(), dropped = new(); int drops; readonly List<Fx.Beacon> beacons = new(); readonly LevelData level; readonly Transform root = new GameObject("Things").transform; public readonly Nests nests; Transform lamp; int active = -1;
     static readonly Color Gold = U.Hex(0xffd27a);
-    public LevelData.Spot? Checkpoint => active >= 0 ? level.checkpoints[active] : null;
+    public LevelData.Spot? Checkpoint => active < 0 ? null : Game.depths is { open: true } d && Depths.Under(level.checkpoints[active].pos) ? d.Above : level.checkpoints[active]; // nobody has to go through the depths twice
 
     public World(LevelData l)
     {
@@ -18,7 +18,7 @@ public class World
         foreach (var p in l.potions) { var g = PropLibrary.Make("flask", root); g.transform.position = p; potions.Add(new Pick { pos = p, go = g }); } var star = Fx.Mat("Glint"); foreach (var p in l.loot) { var g = PropLibrary.Make("sack", root); g.transform.position = p; var s = Fx.New("glint", Fx.Quad, star, g.transform); s.transform.localPosition = Vector3.up * .45f; loot.Add(new Pick { pos = p, go = g, glint = s.transform }); }
         foreach (var c in l.checkpoints) beacons.Add(new Fx.Beacon(c.pos, U.Hex(0x5ff2e0)));
         Game.rpg.Restock(); var man = new GameObject("merchant").transform; man.SetParent(root); man.SetPositionAndRotation(l.merchant.pos, Quaternion.Euler(0, l.merchant.yaw, 0)); foreach (var n in new[] { "merchant_body", "merchant_glow", "merchant_lamp", "merchant_cage", "merchant_box", "merchant_sign" }) { var g = PropLibrary.Make(n, man, n is not ("merchant_glow" or "merchant_lamp")); if (n == "merchant_lamp") lamp = g.transform; } Game.phys.Add(new Solid { center = l.merchant.pos.Up(.9f), radius = .5f, half = new Vector3(.5f, .9f, .5f), noCamera = true });
-        var li = new GameObject("lantern").AddComponent<Light>(); li.transform.SetParent(man, false); li.transform.localPosition = new Vector3(.4f, 1.6f, .8f); li.type = LightType.Point; li.color = new Color(1, .72f, .38f); li.intensity = 3; li.range = 9; quest = new Quest(l, root);
+        var li = new GameObject("lantern").AddComponent<Light>(); li.transform.SetParent(man, false); li.transform.localPosition = new Vector3(.4f, 1.6f, .8f); li.type = LightType.Point; li.color = new Color(1, .72f, .38f); li.intensity = 3; li.range = 9; nests = new Nests(l, root);
     }
     static Mesh Plane(float w, float d) { var m = new Mesh { vertices = new[] { new Vector3(-w / 2, 0, -d / 2), new(w / 2, 0, -d / 2), new(-w / 2, 0, d / 2), new(w / 2, 0, d / 2) }, uv = new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one }, triangles = new[] { 0, 2, 1, 1, 2, 3 } }; m.RecalculateBounds(); return m; }
     static bool Near(Vector3 a, float r) => Vector3.Distance(a, Game.player.pos) < r;
@@ -71,6 +71,22 @@ public class World
         if (!Game.input.Down("interact") || p.Busy && !p.Helping) { p.Kneel(false); help = Mathf.Max(0, help - dt * .5f); Game.ui.Prompt($"Hold to help {low.peer.name} up, {Mathf.CeilToInt(low.Left)} s left"); return true; } // a blow interrupts, but most of the work is kept
         if (!p.Helping) p.Kneel(true); p.helping = true; if ((int)(help / .5f) != (int)((help + dt) / .5f)) Fx.Burst("heal", low.pos, null, .6f); help += dt; Game.ui.Prompt($"Helping {low.peer.name} up, {Mathf.Min(99, (int)(help / Player.HelpTime * 100))}%"); if (help < Player.HelpTime) return true; help = 0; p.Kneel(false); Net.Raise(low.peer.id); return true;
     }
+    static bool Within(LevelData.Spot c, Vector3 p) => Vector3.Distance(c.pos, p) < (c.radius > 0 ? c.radius : 3);
+    void Reach(int i) { if (active >= 0) beacons[active].Light(false); active = i; beacons[i].Light(true); Game.sound.Play("checkpoint"); Game.player.respawn = level.checkpoints[i].pos; Game.player.respawnYaw = Game.player.yaw; }
+    int far = -1; readonly HashSet<Friend> stood = new();
+    /** The farthest beacon anybody of the party has reached. */ public int Far => far = Mathf.Max(far, active);
+    /** Is there no beacon ahead any more? Then whoever fell rises when a friend enters the arena. */ public bool Last => Far >= (Game.depths is { open: false } d ? d.lastBeacon : beacons.Count - 1);
+    /** Weapons break nests and weak walls. */ public void Smash(Vector3 p, float range, float yaw = 0, float angle = 7) { nests.Smash(p, range, yaw, angle); Game.depths?.Smash(p, range); }
+    /** This hero rises at the farthest beacon of the party. */ public void Join() { if (Far > active) Reach(far); }
+    /** Watches the friends: how far they get and who falls. */
+    public void Follow()
+    {
+        foreach (var h in Game.heroes) if (h is Friend f)
+        {
+            if (f.alive) { stood.Add(f); for (int i = Far + 1; i < beacons.Count; i++) if (Within(level.checkpoints[i], f.pos)) far = i; }
+            else if (!f.Down && stood.Remove(f) && Game.player.alive && !Game.foes.Fighting(f.pos)) Game.ui.Toast(f.peer.name + (Last ? " has fallen and rises when you enter the arena" : " has fallen and rises when you reach a new beacon"), "warn");
+        }
+    }
     public void Update(float dt)
     {
         var p = Game.player.pos; var r = Game.rpg; Chest best = null; float bd = 2.4f; foreach (var c in chests)
@@ -81,8 +97,8 @@ public class World
         for (int i = 0; i < potions.Count; i++) { var q = potions[i]; if (q.taken) continue; q.go.transform.position = q.pos.Up(.35f + Mathf.Sin(Game.time * 2.2f + q.pos.x) * .1f); q.go.transform.Rotate(0, dt * 86, 0); if (Near(q.pos, 1.5f) && r.potions < r.MaxPotions) Want(1, i, ref q.asked); }
         for (int i = 0; i < loot.Count; i++) { var l = loot[i]; if (l.taken) continue; Shine(l); if (Near(l.pos, 1.4f)) Want(2, i, ref l.asked); }
         Pick lying = null; float ld = 1.9f; foreach (var l in dropped) { Shine(l); float d = Vector3.Distance(l.pos, p); if (d < ld) { ld = d; lying = l; } }
-        for (int i = active + 1; i < beacons.Count; i++) { var c = level.checkpoints[i]; if (!Near(c.pos, c.radius > 0 ? c.radius : 3)) continue; if (active >= 0) beacons[active].Light(false); active = i; beacons[i].Light(true); Game.sound.Play("checkpoint"); Game.ui.Toast("Checkpoint reached", "good"); Game.player.respawn = c.pos; Game.player.respawnYaw = Game.player.yaw; Game.player.Restore(); r.Save(); break; }
-        if (Help(dt)) return; var task = quest.Update(dt); bool use = Game.input.Pressed("interact"), trade = best == null && lying == null && task.text == null && Near(level.merchant.pos, 2.8f); var down = Game.foes.Finishable; if (down != null) { Game.ui.Prompt("Execute"); if (use) Game.I.StartFinish(down); return; }
+        for (int i = active + 1; i < beacons.Count; i++) { var c = level.checkpoints[i]; if (!Within(c, p)) continue; Reach(i); Game.ui.Toast("Checkpoint reached", "good"); Game.player.Restore(); r.Save(); break; }
+        if (Help(dt)) return; var task = Game.depths?.Use() ?? default; bool use = Game.input.Pressed("interact"), trade = best == null && lying == null && task.text == null && Near(level.merchant.pos, 2.8f); var down = Game.foes.Finishable; if (down != null) { Game.ui.Prompt("Execute"); if (use) Game.I.StartFinish(down); return; }
         Game.ui.Prompt(best != null ? "Open chest" : lying != null ? "Pick up " + lying.item.name : task.text ?? (trade ? "Trade with the merchant" : null)); if (!use) return; if (best != null) Want(0, chests.IndexOf(best), ref best.asked); else if (lying != null) { if (r.pack.Count >= Rpg.MaxPack) Game.ui.Toast("Your pack is full", "warn"); else Want(3, lying.id, ref lying.asked); } else if (task.text != null) task.run(); else if (trade) Game.I.Panel("merchant");
     }
 }

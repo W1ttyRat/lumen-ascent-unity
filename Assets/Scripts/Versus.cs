@@ -75,6 +75,6 @@ public static class Versus
 public partial class Ui
 {
     Label versusScore, versusCall;
-    /** The score of a duel, where a boss would show its life. */
-    void UpdateVersus() { if (versusScore == null || versusScore.panel == null) { if (!Versus.On) return; var b = El(hud, "versus"); versusScore = Big(b, "", "h2"); versusCall = Txt(b, "", "gold"); } Set(versusScore, Versus.Score); Set(versusCall, Versus.Call); }
+    /** The score of a duel, where a boss would show its life; in the practice area the lesson. */
+    void UpdateVersus() { if (versusScore == null || versusScore.panel == null) { if (!Versus.On && !Practice.On) return; var b = El(hud, "versus"); versusScore = Big(b, "", "h2"); versusCall = Txt(b, "", "gold"); if (Practice.On) { b.style.top = 118; b.style.left = b.style.right = new Length(27, LengthUnit.Percent); b.style.paddingTop = 4; b.style.paddingBottom = 8; b.style.backgroundColor = new Color(.02f, .045f, .065f, .72f); versusCall.style.fontSize = 19; } } Set(versusScore, Practice.On ? Practice.Title : Versus.Score); Set(versusCall, Practice.On ? Practice.Text : Versus.Call); }
 }

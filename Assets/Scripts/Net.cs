@@ -3,10 +3,10 @@ using System; using System.Collections.Generic; using System.IO; using System.Li
 
 public static partial class Net
 {
-    enum M : byte { Hello, Welcome, Refuse, Players, Travel, Ready, Burst, Sound, Warn, WarnOff, Shot, ShotEnd, Shake, Text, Bolt, Move, Look, Quest, Boon, Blade, Parry, Raise, Reset, Round, Foe, Gone, Act, Killed, Spike, Spill, Wave, Judge, Spare, Arm, Rush, Errand, Rock, Scene, Votes, Cut, Mimics, Taken, Lay, Gift, Hit, Status, Taunt, Finish, Struck, Vote, Claim, Drop, Give }
+    enum M : byte { Hello, Welcome, Refuse, Players, Travel, Ready, Burst, Sound, Warn, WarnOff, Shot, ShotEnd, Shake, Text, Bolt, Move, Look, Quest, Boon, Blade, Parry, Raise, Reset, Round, Foe, Gone, Act, Killed, Spike, Spill, Wave, Judge, Spare, Arm, Rush, Rock, Scene, Votes, Cut, Mimics, Taken, Lay, Gift, Hit, Status, Taunt, Finish, Struck, Vote, Claim, Drop, Give }
     /** One player of the party. The host has a line to everyone, the others only to the host. */
     public class Peer { public byte id; public string name = "Traveller"; public NetworkConnection line; public bool wired, joined, ready; public float age, closing; public readonly Queue<byte[]> queue = new(); public Friend hero; public byte[] look; }
-    const int Version = 6, Packet = 1100; public const int MaxPlayers = 4; const float Beat = 1 / 30f; public const float Glide = .045f; // Glide: how long a friend's screen takes to reach the newest place
+    const int Version = 7, Packet = 1100; public const int MaxPlayers = 4; const float Beat = 1 / 30f; public const float Glide = .045f; // Glide: how long a friend's screen takes to reach the newest place
 
     public static bool Host, Client; public static bool On => Host || Client; public static float Clock; public static byte Me; public static readonly List<Peer> peers = new();
     /** While true, everything seen and heard on this machine is passed on to the friends. */
@@ -74,7 +74,7 @@ public static partial class Net
             case M.Bolt: { var p = r.V(); F.Bolt(p, r.V()); break; }
             case M.Move: { string k = r.ReadString(); Of(who)?.hero?.Move(k, r.F(99)); break; }
             case M.Look: { var x = Of(who); if (x != null) { x.look = b; x.hero?.Look(r); } break; }
-            case M.Quest: { int i = r.ReadByte(); Game.world.quest.Heard(i); break; }
+            case M.Quest: { byte k = r.ReadByte(), i = r.ReadByte(); if (k == Nests.Deed) Game.world.nests.Shatter(i, false); else Game.depths?.Heard(k, i); break; }
             case M.Blade: { byte to = r.ReadByte(); float a = Mathf.Clamp(r.F(1e6f), 0, 12), kb = Mathf.Clamp(r.F(99), -12, 16); var d = r.V(); bool hv = r.ReadBoolean(), th = r.ReadBoolean(); string mark = r.ReadString(); if (to == Me && Hero(who) is { } h) { rec = true; Versus.Struck(h, a, kb, d, hv, th, mark); } break; }
             case M.Parry: if (r.ReadByte() == Me && Versus.On) { rec = true; P.Rebuffed(); } break;
             case M.Round: { byte st = r.ReadByte(), n = r.ReadByte(), by = r.ReadByte(); var score = new List<(byte, byte)>(); for (int i = Mathf.Min(r.ReadByte(), MaxPlayers); i > 0; i--) score.Add((r.ReadByte(), r.ReadByte())); if (Versus.On) Versus.Heard(st, n, by, score); break; }
@@ -96,7 +96,6 @@ public static partial class Net
             case M.Spare: F.Spared(r.ReadInt32()); break;
             case M.Arm: { int id = r.ReadInt32(); var e = FoeOf(r); float mult = r.F(99), R = r.F(9), knock = r.F(99); string status = r.ReadString(); if (ghosts.TryGetValue(id, out var g)) { g.e = e; g.mult = mult; g.r = R; g.knock = knock; g.status = status == "" ? null : status; } break; }
             case M.Rush: { var e = FoeOf(r); if (e != null) e.ram = (r.F(99), r.F(99), r.ReadBoolean(), r.F(99)); break; }
-            case M.Errand: Game.world.quest.Catch(r.ReadInt64(), r.ReadByte(), r.ReadBoolean()); break;
             case M.Rock: Game.arena.Break(r.ReadByte()); break;
             case M.Scene: { int k = r.ReadByte(); var e = FoeOf(r); var h = FoeOf(r); Game.I.Watch(k, e, h, r.ReadByte(), Mathf.Min(r.ReadByte(), Cinema.Last)); break; }
             case M.Votes: Game.ui.Skip(r.ReadByte(), r.ReadByte()); break;
@@ -172,7 +171,7 @@ public static partial class Net
     public static void Parried(byte to) { New(M.Parry).Write(to); Send(); }
     public static void Round(byte step, byte round, byte who, Dictionary<byte, int> wins) { if (!Host || !Party) return; New(M.Round).Write(step); w.Write(round); w.Write(who); w.Write((byte)wins.Count); foreach (var (id, n) in wins) { w.Write(id); w.Write((byte)n); } Send(); }
     /** Has everyone in the party arrived? */ public static bool Whole => peers.TrueForAll(p => !p.joined || p.ready && p.hero != null);
-    public static void Quest(int i) { if (!Party) return; New(M.Quest).Write((byte)i); Send(); }
+    /** Something happened in the world that everybody has to know: what kind, and where. */ public static void Deed(byte kind, byte i, Peer to = null) { if (!Party) return; New(M.Quest).Write(kind); w.Write(i); Send(to); }
 
     // host only
     public static void Foe(Foe e, Peer to = null) { if (!Host || !Party) return; New(M.Foe).Write((ushort)e.id); w.Write(e.type); w.Write((byte)e.level); w.Put(e.pos); w.Write(e.yaw); w.Write((short)e.spawn); w.Write(e.summoned); Send(to); }

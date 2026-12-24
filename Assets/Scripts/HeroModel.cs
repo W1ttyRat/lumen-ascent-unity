@@ -16,7 +16,7 @@ public class HeroModel
     static readonly Dictionary<string, int[]> Livery = new() { ["stoneheart"] = new[] { 0xffa030, 0xff5a14, 0x7d7264, 0xa07840, 0x4e2a16 }, ["starweaver"] = new[] { 0x9a7cff, 0x46c8ff, 0x3e3c6c, 0xd0b060, 0x2c1e66 }, ["lanternkeeper"] = new[] { 0xffc860, 0xffe9a0, 0x7e7260, 0xe0b058, 0xb8a67e } }; // the first skin takes the colours of the class
     static RigData extra; // clothes and moves of the classes
     readonly SkinnedMeshRenderer body, weapon, garb; readonly Flair flair; string stance; string cls = "dawnblade"; bool shown = true; public Color Tint => now[0]; readonly Cape cape; readonly Transform sword, hand, chest; readonly RigData.Clip up, down, climb; RigData.Clip idle, block; RigData.Clip[] loco; readonly float[] P, Q, R, prev;
-    readonly Color[] now = new Color[5], want = new Color[5]; string skin = "aurora", kind = "sword"; int armor; RigData.Clip act; string name; float actT, actDur = 1, actW, prevW, since, fade, speed, target, dir, dirTarget, phase, time, blockW, airW, climbW, fallVy, boost, boostT, flash, glow = 1, dissolve, drawn = 1; bool dying, stowed, snap = true;
+    readonly Color[] now = new Color[5], want = new Color[5]; string skin = "aurora", kind = "sword"; int armor; RigData.Clip act; string name; float actT, actDur = 1, actW, prevW, since, fade, speed, target, dir, dirTarget, phase, time, blockW, airW, climbW, fallVy, boost, boostT, flash, glow = 1, dissolve, veil, drawn = 1; bool dying, stowed, snap = true;
 
     public HeroModel()
     {
@@ -81,12 +81,13 @@ public class HeroModel
             float own = Mathf.Lerp(Legs.TryGetValue(name, out var l) ? l : 1, 1, 1 - U.Smooth(.6f, 2.2f, v)), low = own * (1 - airW * (own < 1 ? 1 : .35f)); if (actT >= 1 && !dying && !(name.EndsWith("charge") && since < 30)) { fade += dt; actW = 1 - U.Smooth(0, .2f, fade); }
             rig.Mix(P, R, actW * Mathf.Lerp(.45f, 1, low), actW, actW * low); if (fade >= .2f) act = null;
         }
+        veil = act != null && name == "twirl" ? .98f * U.Smooth(.02f, .22f, actT) * (1 - U.Smooth(.68f, .98f, actT)) : 0; // the wizard's dash: the body turns to starlight and comes together again
         bool stow = climbing || act != null && name == "mantle" && actT < .75f; if (stow != stowed) { stowed = stow; drawn = 0; sword.SetParent(stow ? chest : hand, false); if (stow) sword.SetLocalPositionAndRotation(new Vector3(.14f, .27f, -.2f), Quaternion.LookRotation(new Vector3(-.52f, -.85f, 0), new Vector3(-.85f, .52f, 0))); }
         rig.Apply(P, stowed ? sword : null); if (rig.go.activeInHierarchy) motion.Apply(dt, climbing ? "climb" : act != null ? name : null, Mathf.Clamp01(actT), dying); drawn = Mathf.Min(1, drawn + dt * 6); sword.localScale = Vector3.one * Mathf.Max(.02f, U.Smooth(0, 1, drawn));
         float k = snap ? 1 : 1 - Mathf.Exp(-7 * dt); snap = false; for (int i = 0; i < 5; i++) now[i] = Color.Lerp(now[i], want[i], k); flash = Mathf.Max(0, flash - dt * 6); boostT = Mathf.Max(0, boostT - dt); boost = U.Damp(boost, boostT > 0 ? .35f : blocking ? .15f : 0, 8, dt); glow = U.Damp(glow, dying ? .45f : 1, 5, dt);
         foreach (var m in new[] { body.material, cape.mesh.material, weapon.material }) m.SetFloat("_Rainbow", skin == "prism" ? 1 : 0); Paint(body.material); Paint(cape.mesh.material); var wm = weapon.material; Paint(wm); if (element != null) { var c = Aura[element]; wm.SetColor("_A", U.Hex(c[0]).gamma); wm.SetColor("_B", U.Hex(c[1]).gamma); wm.SetColor("_MetalCol", U.Hex(c[2]).gamma); }
-        if (rig.go.activeSelf) { if (dissolve < .3f) { bool on = Net.rec; Net.rec = false; flair.Update(dt, kind, speed, phase, grounded, act != null ? name : null, actT); Net.rec = on; } if (cape.go.activeSelf) cape.Update(dt); regalia.Update(dt, airW, speed, dissolve < .3f); }
+        if (rig.go.activeSelf) { if (dissolve < .3f) { bool on = Net.rec; Net.rec = false; flair.Update(dt, kind, speed, phase, grounded, act != null ? name : null, actT); Net.rec = on; } if (cape.go.activeSelf) cape.Update(dt); regalia.Update(dt, airW, speed, dissolve < .3f && veil < .3f); }
     }
     readonly float[] R2 = new float[512];
-    void Paint(Material m) { m.SetColor("_A", now[0].gamma); m.SetColor("_B", now[1].gamma); m.SetColor("_MetalCol", now[2].gamma); m.SetColor("_TrimCol", now[3].gamma); m.SetColor("_ClothCol", now[4].gamma); m.SetFloat("_GlowK", glow); m.SetFloat("_Flash", flash * flash); m.SetFloat("_Dissolve", dissolve); m.SetFloat("_Tier", armor); m.SetFloat("_Boost", boost); }
+    void Paint(Material m) { m.SetColor("_A", now[0].gamma); m.SetColor("_B", now[1].gamma); m.SetColor("_MetalCol", now[2].gamma); m.SetColor("_TrimCol", now[3].gamma); m.SetColor("_ClothCol", now[4].gamma); m.SetFloat("_GlowK", glow); m.SetFloat("_Flash", flash * flash); m.SetFloat("_Dissolve", Mathf.Max(dissolve, veil)); m.SetFloat("_Tier", armor); m.SetFloat("_Boost", boost); }
 }

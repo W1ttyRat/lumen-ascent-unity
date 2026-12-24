@@ -25,7 +25,7 @@ public class Controls
         if (g != null)
         {
             var l = g.leftStick.ReadValue(); if (l.magnitude > .15f) move = l; var r = g.rightStick.ReadValue(); if (r.magnitude > .12f) look += new Vector2(r.x * Mathf.Abs(r.x) * 3.2f, r.y * Mathf.Abs(r.y) * 2.2f) * (Time.unscaledDeltaTime * Game.settings.sensitivity);
-            On("jump", g.buttonSouth); On("dodge", g.buttonEast); On("attack", g.buttonWest); On("heavy", g.buttonNorth); On("block", g.leftShoulder); On("ability1", g.rightShoulder); On("ability2", g.leftTrigger); On("ability3", g.rightTrigger); On("inventory", g.selectButton); On("pause", g.startButton); On("sprint", g.leftStickButton); On("lockon", g.rightStickButton); On("potion", g.dpad.up); On("interact", g.dpad.down, g.dpad.right); On("skills", g.dpad.left);
+            On("jump", g.buttonSouth); On("dodge", g.buttonEast); On("attack", g.buttonWest); On("heavy", g.buttonNorth); On("block", g.leftShoulder); On("ability1", g.rightShoulder); On("ability2", g.leftTrigger); On("ability3", g.rightTrigger); On("inventory", g.selectButton); On("pause", g.startButton); On("sprint", g.leftStickButton); On("lockon", g.rightStickButton); On("potion", g.dpad.up); On("interact", g.dpad.down, g.dpad.right); On("ability4", g.dpad.left);
         }
         look.y *= Game.settings.invertY ? 1 : -1; // positive looks down
         move = Vector2.ClampMagnitude(move, 1);

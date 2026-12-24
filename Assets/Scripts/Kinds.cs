@@ -47,6 +47,6 @@ public partial class Foes
         // the dragon and the hydra do not live to see their last phase: at the last threshold the heir takes over
         Kinds["dragon"] = Boss("Vharoth, the Last Dragon", "stone", "growl_brute", "fire", 5, 9.5f, .35f, .75f, 360, .7f, .35f, 0xff5a1a, 0xff3a10); Kinds["dragon"].heir = "hydra"; Kinds["dragon"].girth = 2.1f;
         Kinds["hydra"] = Boss("Ouranys, Devourer of Dragons", "stone", "growl_brute", "ice", 5.8f, 10.5f, .3f, .74f, 420, .75f, .45f, 0x2affd8, 0x20e8ff); Kinds["hydra"].heir = "unbound"; Kinds["hydra"].girth = 2.7f;
-        Kinds["unbound"] = Boss("Ouranys Unbound", "stone", "growl_brute", "fire", 6, 12, .2f, .68f, 480, .68f, .34f, 0xff3a6a, 0xff2a50); Kinds["unbound"].girth = 2.6f;
+        Kinds["unbound"] = Boss("Ouranys Unbound", "stone", "growl_brute", "fire", 6, 12, .2f, .68f, 480, .68f, .34f, 0xff3a6a, 0xff2a50); Kinds["unbound"].girth = 2.6f; MiniKinds();
     }
 }

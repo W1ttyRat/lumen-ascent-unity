@@ -87,6 +87,11 @@ public class Flair
                 if (Mathf.Floor(step * 2) != Mathf.Floor(stride * 2) && ground && speed > 1) Fx.Step(p, speed > 6 ? 1.2f : .7f); stride = step; if (move == "ram" && Every(ref spark, dt, .02f)) { var f = m.root.forward; var side = m.root.right * Random.Range(-.8f, .8f); Fx.Step(p + side, 1); Fx.Wisp(p + f * .9f + side + Vector3.up * Random.Range(.3f, 1.8f), -f * 7 + side * 3, c, 2.4f, .16f, .3f, 3); Fx.Wisp(p + f * 1.1f + Vector3.up, f * 14, c, .5f, 1.5f, .1f, 2); }
                 if (Every(ref gap, dt, swing ? .03f : .22f)) { var q = swing ? Vector3.Lerp(m.weaponBase.position, tip, Random.value) : p + Vector3.up * Random.Range(.9f, 1.6f) + Random.insideUnitSphere * .35f; Fx.Wisp(q, Vector3.up * Random.Range(.2f, .9f), c, 1.8f, .06f, .7f, 0, .25f, swing ? 6 : -.4f); } break;
             case "starweaver":
+                if (move == "twirl" && k < .9f)
+                {
+                    var f = m.root.forward; var o = p + Vector3.up * 1.05f; Fx.Wisp(o, f * 6, Color.Lerp(c, Color.white, .5f), 1.5f, .75f, .12f, 2); if (!Every(ref gap, dt, .008f)) break;
+                    for (int i = 0; i < 4; i++) { float a = k * 22 + i * U.Tau / 4; var d = m.root.right * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a); Fx.Wisp(o + d * (.42f - .25f * k) + f * Random.Range(-.3f, .1f), d * .5f - f * 1.5f, i % 2 == 0 ? c : Color.Lerp(c, Color.white, .6f), 2.6f, i == 0 ? .26f : .12f, .55f, i == 0 ? 1 : i == 1 ? 3 : 0, .3f); } break;
+                }
                 if (Every(ref gap, dt, .035f)) for (int i = 0; i < 2; i++) { float a = t * (move != null ? 6.5f : 2.3f) + i * Mathf.PI; Fx.Wisp(p + new Vector3(Mathf.Cos(a) * .72f, 1.05f + .3f * Mathf.Sin(a * .7f + i * 2), Mathf.Sin(a) * .72f), Vector3.zero, i == 0 ? c : Color.Lerp(c, Color.white, .6f), 1.7f, .1f, .42f, Random.value < .2f ? 1 : 0); }
                 if (Every(ref spark, dt, swing ? .02f : .11f)) { Fx.Wisp(tip + Random.insideUnitSphere * .07f, Random.insideUnitSphere * (swing ? 1.6f : .3f), c, 2, .11f, .55f, 1, .2f); if (ground && !swing) Fx.Wisp(p + new Vector3(Random.Range(-.3f, .3f), .1f, Random.Range(-.3f, .3f)), Vector3.up * .25f - m.root.forward * (speed * .1f), c, .5f, .34f, .5f, 2); } break;
             case "lanternkeeper":

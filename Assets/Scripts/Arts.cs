@@ -59,7 +59,7 @@ public partial class Player
             case "blink": Blink(r, m); break;
             case "starfall":
                 {
-                    var c = Valid(t) ? t.pos : pos + U.Dir(yaw) * 8; int n = r > 0 ? 18 : 12; void Star(Vector3 p, float k, float size, float burst) { p.y = phys.Ground(p.x, p.z, c.y + 3); var up = phys.Ray(p.Up(1), Vector3.up, 13); var w = Loose("fireball", null, 0, m * k, 30, 40, .5f, size, Own, p.Up(up.any ? Mathf.Max(3, up.dist) : 14), new Vector3(.12f, -1, .05f).normalized); w.falls = true; w.blast = burst; w.share = 1; }
+                    var c = spot ?? (Valid(t) ? t.pos : pos + U.Dir(yaw) * 8); spot = null; int n = r > 0 ? 18 : 12; void Star(Vector3 p, float k, float size, float burst) { p.y = phys.Ground(p.x, p.z, c.y + 3); var up = phys.Ray(p.Up(1), Vector3.up, 13); var w = Loose("fireball", null, 0, m * k, 30, 40, .5f, size, Own, p.Up(up.any ? Mathf.Max(3, up.dist) : 14), new Vector3(.12f, -1, .05f).normalized); w.falls = true; w.blast = burst; w.share = 1; }
                     for (int i = 0; i < n; i++) { float a = i * 2.4f, q = Mathf.Sqrt((i + .5f) / n) * 5; int k = i; later.Add((.1f + i * 2f / n, () => Star((Valid(t) && k % 3 == 0 ? t.pos : c) + U.Dir(a) * (k % 3 == 0 ? q * .3f : q), 1, .8f, r > 1 ? 3 : 2.1f))); } if (r > 2) later.Add((2.5f, () => Star(Valid(t) ? t.pos : c, 4, 2.2f, 5.5f))); Fx.Burst("sky", pos, Own); Fx.Mark(2, c.Y(phys.Ground(c.x, c.z, c.y + 1)), 5.5f, 2.8f, Own, 1.2f); break;
                 }
             case "mend": Send("mend", 16, heal, r > 1 ? 8 : 0, r + (Rules.Sum("mercy") > 0 ? 10 : 0)); if (Rules.Sum("kindle") > 0) Send("shield", 16, Rules.Sum("kindle"), 0, 0); Fx.Burst("dawnlight", pos, Own, .8f); if (r > 2) F.DamageRadius(pos, 7, m, new Blow { knock = 4, kind = "nova" }); break;
@@ -71,6 +71,22 @@ public partial class Player
             default: return false;
         }
         return true;
+    }
+    // ---------------------------------------------------------------- aiming at the ground
+    const float Reach = 22; Vector3? spot; bool loose; Vector3 mark; Fx.Decal ring; static string KeyOf(string id) => "ability" + (Array.FindIndex(Game.rpg.cls.abilities, a => a.id == id) + 1);
+    /** While the key is held a circle follows the crosshair. Letting go casts there; a quick tap looks for an enemy by itself. */
+    void StartAim(string id) { Begin("charge", "aim", 30, camYaw).id = id; blocking = false; mark = Crosshair(); ring = Fx.Mark(3, mark, 5.5f, 1, Own, 1.4f); ring.loop = true; }
+    void UpdateAim(float dt)
+    {
+        var a = action; combatT = 0; var to = Crosshair(); if ((to - mark).sqrMagnitude > .01f || !ring.active) { mark = to; ring.Set(3, mark, 5.5f, 1, Own * 1.4f, 0, 5.5f, 1, 0); } ring.mat.SetFloat("_T", .5f + .4f * Mathf.Sin(Game.time * 5)); yaw = U.DampAngle(yaw, U.Yaw(mark - pos), 16, dt);
+        if (Game.input.Down(KeyOf(a.id))) return; spot = a.t < .18f ? null : mark; Cancel(); model.Stop(); loose = true; if (!TryAbility(a.id) || action == null) spot = null; loose = false;
+    }
+    /** The ground under the crosshair, at most Reach away. An enemy under it counts as its feet. */
+    Vector3 Crosshair()
+    {
+        var c = Game.cam.transform; var o = c.position; var d = c.forward; if (Valid(lockOn)) return lockOn.pos; Foe on = null; float best = 60; var h = phys.Ray(o, d, 60); if (h.any) best = h.dist;
+        foreach (var e in Game.foes.list) { if (!Valid(e)) continue; var m = e.pos.Up(e.height * .5f); float q = Vector3.Dot(m - o, d); if (q > 1 && q < best && Vector3.Distance(o + d * q, m) < e.radius + e.height * .3f) { best = q; on = e; } }
+        var p = on != null ? on.pos : o + d * Mathf.Max(0, best - .4f); var f = (p - pos).Y(0); if (f.magnitude > Reach) p = (pos + f.normalized * Reach).Y(p.y); p.y = phys.Ground(p.x, p.z, p.y + 1); return p;
     }
     void Comet(Foe t, float off, float m, int r, float size = 1) { var w = Loose("fireball", t, off, m * .4f, 25, 18, .8f, size * 1.15f, Own); w.blast = (r > 0 ? 4.8f : 3.2f) * Mathf.Sqrt(size); w.share = 2; w.burns = r > 2 ? m * .16f : 0; }
     /** The farthest place in reach where there is floor; gaps are stepped over, walls are not. */
@@ -92,7 +108,7 @@ public partial class Player
         var a = action; var F = Game.foes; int r = Rpg.abilities[a.id].rank; float m = Rpg.abilities[a.id].mult; combatT = 0; if (a.kind == "ram")
         {
             body.vel.x = rushDir.x * 17; body.vel.z = rushDir.z * 17; yaw = a.yaw; foreach (var e in F.list.ToArray()) if (Valid(e) && !trampled.Contains(e) && U.Flat(e.Near(pos + rushDir * .7f, out float er), pos + rushDir * .7f) < er + 1.2f && Mathf.Abs(e.pos.y - pos.y) < 2.5f) { trampled.Add(e); var side = (e.pos - pos).Y(0).normalized + rushDir; F.Damage(e, m, new Blow { knock = 9, stagger = 1.6f, kind = "heavy", dir = side }); Fx.Shake(.2f, .15f); if (r > 2) Quicken(1, "ram"); if (e.isBoss) a.t = a.dur; }
-            Game.world.quest.Smash(pos + rushDir, 1.3f); if ((a.spark -= dt) <= 0) { a.spark = .07f; Fx.Burst("upheaval", pos - rushDir * .8f, Own, .45f); } if (a.t < a.dur && !(a.t > .1f && body.vel.Y(0).magnitude < 3)) return; body.vel = body.vel.Y(0) * .25f; Cancel(); if (r > 0) { var b = pos + rushDir * 1.4f; F.DamageRadius(b, 4, m * .6f, new Blow { knock = 6, stagger = 1, kind = "nova" }); Fx.Burst("quake", b, Own, .7f); Fx.Shake(.35f, .3f); Game.sound.Play("slam", 1, b); model.Play("crash", .5f); } return;
+            Game.world.Smash(pos + rushDir, 1.3f); if ((a.spark -= dt) <= 0) { a.spark = .07f; Fx.Burst("upheaval", pos - rushDir * .8f, Own, .45f); } if (a.t < a.dur && !(a.t > .1f && body.vel.Y(0).magnitude < 3)) return; body.vel = body.vel.Y(0) * .25f; Cancel(); if (r > 0) { var b = pos + rushDir * 1.4f; F.DamageRadius(b, 4, m * .6f, new Blow { knock = 6, stagger = 1, kind = "nova" }); Fx.Burst("quake", b, Own, .7f); Fx.Shake(.35f, .3f); Game.sound.Play("slam", 1, b); model.Play("crash", .5f); } return;
         }
         iframes = Mathf.Max(iframes, .12f); if (Valid(lockOn)) a.yaw = YawTo(lockOn); yaw = U.DampAngle(yaw, a.yaw, 14, dt); body.vel.x = Mathf.Sin(a.yaw) * leapSpeed; body.vel.z = Mathf.Cos(a.yaw) * leapSpeed; if (!a.hit && body.vel.y < 0) { a.hit = true; if (r > 1) F.DamageRadius(pos.Y(phys.Ground(pos.x, pos.z, pos.y)), 9, m * .08f, new Blow { knock = -11, kind = "nova" }); } if (a.hit) body.vel.y -= 34 * dt;
         if (!(body.onGround && a.t > .15f) && a.t < 3) return; Cancel(); leapSpeed = 0; body.vel = Vector3.zero; model.Play("crash", .75f); var c = pos; void Crash(float R, float k) { F.DamageRadius(c, R, m * k, new Blow { knock = 9 * k, stagger = 2 * k, kind = "nova" }); Fx.Burst("quake", c, Own, R / 5); Fx.Shake(.6f * k, .5f); Game.sound.Play("slam", k, c); } Crash(5.5f, 1); if (r > 0) { later.Add((.35f, () => Crash(8, .4f))); later.Add((.7f, () => Crash(10.5f, .3f))); } if (r > 2) Shield(maxHp * .25f);

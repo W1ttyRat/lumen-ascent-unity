@@ -47,7 +47,7 @@ public partial class Player : IHero
     bool StartAttack(bool heavy, int stage = 0) // stage 0..3: how long a heavy attack was charged
     {
         float power = stage / 3f; string name = heavy ? "heavy" : comboNext; var s = Swings[name]; bool far = kind.shot != null; var (y, t) = far ? Aim(kind.reach, 1.3f) : Aim((heavy ? 5.5f : 5) + kind.range, 2.4f); if (heavy) { if (!CanSpend) return false; Spend(HeavyCost * (1 + power * .5f)); }
-        var a = Begin(stage > 1 ? name + stage : name, "attack", s.dur * kind.dur * (stage switch { 0 => 1, 1 => .7f, 2 => .8f, _ => .95f }), y, t); a.name = name; a.power = power; a.stage = stage; attackBuf = heavyBuf = 0; blocking = false; combatT = 0; if (kind.sound == "swing" || heavy && !far) Game.sound.Play(heavy ? "swing_heavy" : "swing", 1, null, name == "attack3" ? .86f : 1); return true;
+        var a = Begin(stage > 1 ? name + stage : name, "attack", s.dur * kind.dur * (stage switch { 0 => 1, 1 => .7f, 2 => .8f, _ => .95f }), y, t); a.name = name; a.power = power; a.stage = stage; Practice.Did(stage > 2 ? "full" : heavy ? "heavy" : "light"); attackBuf = heavyBuf = 0; blocking = false; combatT = 0; if (kind.sound == "swing" || heavy && !far) Game.sound.Play(heavy ? "swing_heavy" : "swing", 1, null, name == "attack3" ? .86f : 1); return true;
     }
     void StartCharge() { var (y, t) = kind.shot != null ? Aim(kind.reach, 1.3f) : Aim(5.5f + kind.range, 2.4f); Begin("charge", "charge", 30, y, t); heavyBuf = attackBuf = 0; blocking = false; combatT = 0; }
     void UpdateCharge(float dt)
@@ -76,7 +76,7 @@ public partial class Player : IHero
     bool TryAbility(string id)
     {
         var ab = Rpg.abilities[id]; bool twice = ab == Twice; if (!Game.rpg.Unlocked(ab)) { Say($"{ab.name} unlocks at level {ab.unlock}"); return true; } if (twice ? waveUsed >= WaveMax : cd[id] > 0) return false; if (id == "moths" && Closest(pos, 22) == null) { Say("No enemies near"); return true; } if (energy < ab.cost) { Say("Not enough energy"); return true; }
-        float sight = Sight(id); var (y, t) = sight > 0 ? Aim(sight, 1.1f) : (yaw, null); energy -= ab.cost; if (!twice || waveUsed++ == 0) cd[id] = ab.cooldown; Game.rpg.Cast(); blocking = false; combatT = 0; Game.sound.Play(Voice(id)); if (id == "ram") { StartRam(y); return true; } if (id == "mountain") { StartLeap(y, t); return true; }
+        if (id == "starfall" && !loose && Game.input.Down(KeyOf(id))) { StartAim(id); return true; } float sight = Sight(id); var (y, t) = spot is { } at ? (U.Yaw(at - pos), Closest(at, 5)) : sight > 0 ? Aim(sight, 1.1f) : (yaw, null); energy -= ab.cost; if (!twice || waveUsed++ == 0) cd[id] = ab.cooldown; Game.rpg.Cast(); Practice.Did("cast", id); if (spot != null) Practice.Did("aim"); blocking = false; combatT = 0; Game.sound.Play(Voice(id)); if (id == "ram") { StartRam(y); return true; } if (id == "mountain") { StartLeap(y, t); return true; }
         bool round = id is "nova" or "challenge" or "stillness" or "mend" or "dawn" or "dome" or "sanctuary"; Begin(id, "ability", round ? .7f : id == "arrow" ? .75f : id == "blink" ? .16f : .5f, y, t).id = id; return true;
     }
     void FireAbility(string id)
@@ -112,7 +112,7 @@ public partial class Player : IHero
         while (left > 1e-6f)
         {
             float s = Mathf.Min(left, .45f); left -= s; if (!w.returning) { var h = phys.Ray(w.pos, w.dir, s + .35f); if (h.solid != null) { w.pos += w.dir * Mathf.Max(0, h.dist - .1f); EndWave(i, true); return false; } }
-            w.pos += w.dir * s; w.dist += s; Game.world.quest.Smash(w.pos, w.radius); float g = phys.Ground(w.pos.x, w.pos.z, w.pos.y + .1f, .1f); if (w.falls && w.pos.y < g + .5f) { w.pos.y = g + .4f; EndWave(i, true); return false; } if (g > w.pos.y + .25f && !w.returning) { EndWave(i, true); return false; } // ran into a cliff
+            w.pos += w.dir * s; w.dist += s; Game.world.Smash(w.pos, w.radius); float g = phys.Ground(w.pos.x, w.pos.z, w.pos.y + .1f, .1f); if (w.falls && w.pos.y < g + .5f) { w.pos.y = g + .4f; EndWave(i, true); return false; } if (g > w.pos.y + .25f && !w.returning) { EndWave(i, true); return false; } // ran into a cliff
             if (w.aimed) { if (w.pos.y < g + .4f) w.pos.y = Mathf.Min(g + .4f, w.pos.y + s); } else w.pos.y += Mathf.Clamp(g + 1.05f - w.pos.y, w.pos.y - g > 4 ? 0 : -.7f * s, 1.1f * s); // hugs the ground
             for (int k = Game.foes.list.Count - 1; k >= 0; k--)
             {
@@ -139,11 +139,11 @@ public partial class Player : IHero
     /** What came of a blow against the hero: dodged, parried, blocked or hit. */
     public string TakeDamage(float raw, Foe from, Vector3 dir = default, bool heavy = false, float knock = -1, float root = 0, string status = null)
     {
-        if (!alive || !Game.Live || iframes > 0 || grace > 0 || mantling) return "dodged"; var d = dir != default ? dir.Y(0) : from != null ? (pos - from.pos).Y(0) : Vector3.zero; if (d.sqrMagnitude > 1e-6f) d.Normalize();
+        if (!alive || !Game.Live || iframes > 0 || grace > 0 || mantling) { if (Dodging) Practice.Did("dodge"); return "dodged"; } var d = dir != default ? dir.Y(0) : from != null ? (pos - from.pos).Y(0) : Vector3.zero; if (d.sqrMagnitude > 1e-6f) d.Normalize();
         bool frontal = d.sqrMagnitude < .5f || -Vector3.Dot(d, U.Dir(yaw)) > .1f, blocked = false; bool duel = Versus.On; float dmg = duel ? raw : Game.rpg.Mitigate(raw, from?.level ?? Game.rpg.level), kb = knock >= 0 || duel ? knock : heavy ? 8 : 3; bool wall = kindId == "shield"; dmg *= Sheltered; combatT = 0;
         if (blocking && frontal)
         {
-            if (parryReady && blockT <= ParryWindow) { iframes = Mathf.Max(iframes, .25f); hitStop = .09f; energy = Mathf.Min(maxEnergy, energy + 12); stamina = Mathf.Min(maxStamina, stamina + 15); exhausted = false; Begin("parry", "parry", .35f, U.Yaw(-d)); attackBuf = 0; var c = (pos - d * .7f).Up(1.25f); Fx.Burst("parry", c, color); Fx.Shake(.15f, .15f); Game.sound.Play("parry"); Game.sound.Heat(.2f); return "parried"; }
+            if (parryReady && blockT <= ParryWindow) { iframes = Mathf.Max(iframes, .25f); hitStop = .09f; energy = Mathf.Min(maxEnergy, energy + 12); stamina = Mathf.Min(maxStamina, stamina + 15); exhausted = false; Begin("parry", "parry", .35f, U.Yaw(-d)); attackBuf = 0; var c = (pos - d * .7f).Up(1.25f); Fx.Burst("parry", c, color); Fx.Shake(.15f, .15f); Game.sound.Play("parry"); Game.sound.Heat(.2f); Practice.Did("parry"); return "parried"; }
             float cost = (heavy ? 30 : 14) * (wall ? .5f : 1) * (1 - Game.rpg.Sum("brace")); bool held = stamina >= cost * .5f; Spend(cost); blocked = true; if (held) { dmg *= (heavy ? .6f : .4f) * (wall ? .5f : 1); kb *= .4f; } else { dmg *= .8f; exhausted = true; } Fx.Burst("spark", (pos - d * .6f).Up(1.2f)); if (!held) Interrupt(.8f); // guard broken
         }
         body.vel += d * kb; pushT = .18f; model.motion.Jolt(d, blocked ? .5f : heavy ? 1.5f : 1); iframes = duel ? .08f : blocked ? .12f : .4f; Lose(dmg, from, blocked); if (!blocked && dmg >= 1) { model.HitFlash(); Game.ui.Pulse("damage", Mathf.Clamp(dmg / maxHp * 3, .25f, 1)); Popup(dmg); Fx.Shake(heavy ? .4f : .16f, .2f); }
@@ -186,12 +186,12 @@ public partial class Player : IHero
     public void LevelUp() { if (!alive) return; seenHp = hp = maxHp; energy = maxEnergy; stamina = maxStamina; exhausted = false; Fx.Burst("levelup", pos); Game.ui.Pulse("levelup", 1); Game.sound.Play("levelup"); if (action == null && !Climbing && body.onGround && !blocking) model.Play("levelup", .9f); }
 
     // ---------------------------------------------------------------- placement
-    void Place(Vector3 p, float y) { float g = phys.Ground(p.x, p.z, p.y + .8f, .25f); if (p.y < g || p.y - g < 1.5f) p.y = g + .02f; pos = p; body.vel = Vector3.zero; body.onGround = true; body.ground = null; body.coyote = body.landSpeed = 0; Cancel(); climbing = mantling = blocking = false; burnN = poisonN = 0; Unwrap(true); pull = default; stun = rootT = pushT = airT = hitStop = 0; lockOn = null; airJumps = airDodge = 1; ClearBuffers(); yaw = camYaw = U.Wrap(y); camPitch = .22f; snap = true; Sync(0); model.ResetCape(); }
+    public void Place(Vector3 p, float y) { float g = phys.Ground(p.x, p.z, p.y + .8f, .25f); if (p.y < g || p.y - g < 1.5f) p.y = g + .02f; pos = p; body.vel = Vector3.zero; body.onGround = true; body.ground = null; body.coyote = body.landSpeed = 0; Cancel(); climbing = mantling = blocking = false; burnN = poisonN = 0; Unwrap(true); pull = default; stun = rootT = pushT = airT = hitStop = 0; lockOn = null; airJumps = airDodge = 1; ClearBuffers(); yaw = camYaw = U.Wrap(y); camPitch = .22f; snap = true; Sync(0); model.ResetCape(); }
     /** Puts the hero down here; falling off brings them back to the same place. */
     public void Spawn(Vector3 p, float y) { bool revive = !alive || seenHp == 0; respawn = p; respawnYaw = y; ClearWaves(); circles.Clear(); shieldUp = false; Refresh(); alive = true; if (revive) Restore(); Place(p, y); grace = 1; model.Dissolve(0); model.Show(true); if (revive) { model.Stop(); model.Play("land", .25f); } }
     void Sync(float dt)
     {
-        model.root.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0));
+        if (action?.kind != "aim") ring?.Off(); model.root.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0));
         if (alive) { model.grounded = body.onGround || airT < .08f; model.vy = body.vel.y; model.climbing = climbing; model.climbPhase = climbPhase; model.blocking = blocking || Rushing; model.sprinting = sprinting || Rushing; float sp = Climbing ? 0 : body.vel.Y(0).magnitude; model.Locomotion(body.onGround && !Dodging ? sp : 0, sp > .3f ? U.Wrap(U.Yaw(body.vel) - yaw) : 0); } else model.Locomotion(0); model.motion.look = Valid(lockOn) ? lockOn.Mid : null; model.Update(dt);
     }
     /** Cutscenes: the hero stops and faces p. */
@@ -230,7 +230,7 @@ public partial class Player : IHero
     }
     void Dodge()
     {
-        if (!CanSpend || !body.onGround && body.coyote <= 0 && airDodge-- <= 0) { dodgeBuf = 0; return; } dodgeBuf = 0; Spend(DodgeCost); blocking = false; dodgeDir = wish.sqrMagnitude > .05f ? wish.normalized : U.Dir(yaw); yaw = U.Yaw(dodgeDir); Begin("dodge", "dodge", DodgeTime, yaw); iframes = Mathf.Max(iframes, .35f); Game.rpg.Dodged(); if (body.vel.y < 0) body.vel.y = 0; if (body.onGround) Fx.Burst("dust", pos, null, .7f, default, 8); Game.sound.Play("dodge");
+        if (!CanSpend || !body.onGround && body.coyote <= 0 && airDodge-- <= 0) { dodgeBuf = 0; return; } dodgeBuf = 0; Spend(DodgeCost); blocking = false; dodgeDir = wish.sqrMagnitude > .05f ? wish.normalized : U.Dir(yaw); yaw = U.Yaw(dodgeDir); Begin("dodge", "dodge", DodgeTime, yaw); iframes = Mathf.Max(iframes, .35f); Game.rpg.Dodged(); if (body.vel.y < 0) body.vel.y = 0; if (kind.cost > 0) { Fx.Burst("warp", Mid, Own, .7f); Fx.Burst("stars", Mid, Own, 1, default, 10); later.Add((DodgeTime * .75f, () => Fx.Burst("starburst", Mid, Own, .4f))); } /* a wizard goes as a comet */ else if (body.onGround) Fx.Burst("dust", pos, null, .7f, default, 8); Game.sound.Play("dodge");
     }
     void Approach(float x, float z, float rate, float dt) { var v = Vector2.MoveTowards(new Vector2(body.vel.x, body.vel.z), new Vector2(x, z), rate * dt); body.vel.x = v.x; body.vel.z = v.y; }
     static void Tick(ref float v, float dt) => v = Mathf.Max(0, v - dt);
@@ -257,7 +257,7 @@ public partial class Player : IHero
             var a = action; a.t += adt; float q = a.t / a.dur;
             if (a.kind == "attack") { TrailOn(q > .24f && q < .8f); if (Valid(a.target) && q < .45f) a.yaw = YawTo(a.target); yaw = U.DampAngle(yaw, a.yaw, 22, dt); if (!a.hit && q >= .5f) { a.hit = true; comboNext = Swings[a.name].next; Strike(); } }
             else if (a.kind == "ability") { if (Sight(a.id) > 0) { if (Valid(a.target) && q < .5f) a.yaw = YawTo(a.target); yaw = U.DampAngle(yaw, a.yaw, 24, dt); } if (!a.hit && q >= .5f) { a.hit = true; FireAbility(a.id); } } else if (a.kind == "parry") yaw = U.DampAngle(yaw, a.yaw, 20, dt);
-            if (a.kind == "charge") UpdateCharge(dt); else if (a.kind is "ram" or "leap") UpdateCarry(dt); else if (q >= 1 && action == a) Cancel();
+            if (a.kind == "charge") UpdateCharge(dt); else if (a.kind is "ram" or "leap") UpdateCarry(dt); else if (a.kind == "aim") UpdateAim(dt); else if (q >= 1 && action == a) Cancel();
         }
         string busy = action?.kind; float k = action != null ? action.t / action.dur : 1; bool hit = action?.hit ?? false;
         if (free)
@@ -271,7 +271,7 @@ public partial class Player : IHero
 
         // horizontal speed
         busy = action?.kind; float wl = Mathf.Min(1, wish.magnitude), mul = Game.rpg.st[Stat.Speed]; bool moving = wl > .05f && free && rootT <= 0 && busy != "charge", canSprint = moving && inp.Down("sprint") && busy == null && !blocking && !exhausted && stamina > 0; if (canSprint && body.onGround) { Spend(SprintCost * dt); staminaDelay = .35f; } sprinting = canSprint && (body.onGround || sprinting);
-        float sp = (sprinting ? Sprint : Run) * mul * wl, rate = body.onGround ? moving ? 46 : 58 : 17; if (blocking) sp *= .42f; if (slowT > 0) sp *= .5f; if (busy == "drink") sp *= .55f; if (busy is "ability" or "parry") sp *= .25f; if (!free) sp = 0; if (pushT > 0) rate = 14;
+        float sp = (sprinting ? Sprint : Run) * mul * wl, rate = body.onGround ? moving ? 46 : 58 : 17; if (blocking) sp *= .42f; if (slowT > 0) sp *= .5f; if (busy == "drink") sp *= .55f; if (busy is "ability" or "parry") sp *= .25f; if (busy == "aim") sp *= .5f; if (!free) sp = 0; if (pushT > 0) rate = 14;
         if (busy == "dodge") { float s = DodgeSpeed * mul * (1 - U.Smooth(.45f, 1, action.t / action.dur) * .5f); body.vel.x = dodgeDir.x * s; body.vel.z = dodgeDir.z * s; }
         else if (busy is "ram" or "leap") { }
         else if (busy == "attack" && kind.shot != null) Approach(moving ? wish.x / wl * sp * .45f : 0, moving ? wish.z / wl * sp * .45f : 0, rate, dt); // whoever throws keeps moving
@@ -297,7 +297,7 @@ public partial class Player : IHero
     void Mark() { marker.SetActive(lockOn != null); if (lockOn == null) return; var t = marker.transform; var c = Game.cam.transform; t.position = lockOn.pos.Up(lockOn.height * .6f); t.rotation = c.rotation; t.localScale = Vector3.one * (Mathf.Clamp(Vector3.Distance(t.position, c.position) * .045f, .25f, 1.4f) * (1 + .08f * Mathf.Sin(Game.time * 6))); }
 
     // ---------------------------------------------------------------- camera
-    float zoom = 4.7f, zoomT = 4.7f, dist = 4.7f, fovNow = 60, idleLook = 9, shoulder = .5f, cutT, cutDur = 1; bool snap = true; Vector3 follow, cutPos; Quaternion cutRot;
+    float zoom = 4.7f, zoomT = 4.7f, dist = 4.7f, fovNow = 60, idleLook = 9, shoulder = .5f, lift, cutT, cutDur = 1; bool snap = true; Vector3 follow, cutPos; Quaternion cutRot;
     /** Free distance from a point along a direction, with a margin. */
     float Sweep(Vector3 from, Vector3 dir, float len, float margin)
     {
@@ -314,11 +314,16 @@ public partial class Player : IHero
             camYaw = U.Wrap(camYaw + look.x); camPitch = Mathf.Clamp(camPitch + look.y, -1, 1.3f);
             if (climbing) { want += .9f; if (idleLook > .6f) { camYaw = U.DampAngle(camYaw, U.Yaw(-climb.normal), 2.6f, dt); camPitch = U.Damp(camPitch, -.28f, 2.2f, dt); } } else if (mantling && idleLook > .6f) camPitch = U.Damp(camPitch, .2f, 4, dt); else if (!alive) { camYaw = U.Wrap(camYaw + dt * .18f); camPitch = U.Damp(camPitch, .5f, 1.2f, dt); }
         }
-        if (snap) follow = pos; else { follow = new Vector3(U.Damp(follow.x, pos.x, 20, dt), Mathf.Clamp(U.Damp(follow.y, pos.y, body.onGround || climbing ? 11 : 15, dt), pos.y - 1.3f, pos.y + 1.3f), U.Damp(follow.z, pos.z, 20, dt)); var e = Vector3.ClampMagnitude((follow - pos).Y(0), 1); follow = (pos + e).Y(follow.y); } // tight sideways, softer up and down so stairs do not shake the view
-        float cp = Mathf.Cos(camPitch); var view = (U.Dir(camYaw) * cp).Y(-Mathf.Sin(camPitch)); var side = U.Right(camYaw); var head = follow.Up(1.55f); head.y = Mathf.Max(head.y, phys.HeightAt(head.x, head.z) + .4f); shoulder = U.Damp(shoulder, Sweep(head, side, climbing ? .2f : .5f, .25f), 12, dt); var pivot = head + side * shoulder;
-        float free = Mathf.Max(.35f, ClearOf(boss, pivot, -view, Sweep(pivot, -view, Game.arena.Room(pivot, -view, want), .28f))); dist = snap ? free : Mathf.Min(U.Damp(dist, free, free < dist ? 30 : 5, dt), free + .25f); var cam = Game.cam; var p = pivot - view * dist; p.y = Mathf.Max(p.y, phys.HeightAt(p.x, p.z) + .3f); var rot = Quaternion.LookRotation(pivot + view * 6 - p);
-        cutT = snap ? 0 : Mathf.Max(0, cutT - dt); if (cutT > 0) { float k = U.Smooth(0, 1, 1 - cutT / cutDur); p = Vector3.Lerp(cutPos, p, k).Up(Mathf.Sin(Mathf.PI * k) * 1.2f); rot = Quaternion.Slerp(cutRot, rot, k); } cam.transform.SetPositionAndRotation(p + Fx.shake, rot);
-        fovNow = snap ? 60 : U.Damp(fovNow, 60 + (sprinting && body.vel.Y(0).magnitude > Run ? 7 : Dodging ? 3 : 0), 6, dt); cam.fieldOfView = fovNow; model.Show(dist > .75f); snap = false; // never look through the inside of the hero
+        var here = !alive && !Down && (fallen || Game.Waiting) && Game.heroes.Find(h => h != (IHero)this && h.alive) is { } seen ? seen.pos : pos; /* who waits to rise watches a friend */ if ((follow - here).sqrMagnitude > 100) snap = true; if (snap) follow = here; else { follow = new Vector3(U.Damp(follow.x, here.x, 20, dt), Mathf.Clamp(U.Damp(follow.y, here.y, body.onGround || climbing ? 11 : 15, dt), here.y - 1.3f, here.y + 1.3f), U.Damp(follow.z, here.z, 20, dt)); var e = Vector3.ClampMagnitude((follow - here).Y(0), 1); follow = (here + e).Y(follow.y); } // tight sideways, softer up and down so stairs do not shake the view
+        float cp = Mathf.Cos(camPitch); var view = (U.Dir(camYaw) * cp).Y(-Mathf.Sin(camPitch)); var side = U.Right(camYaw); var head = follow.Up(1.55f); head.y = Mathf.Max(head.y, phys.HeightAt(head.x, head.z) + .4f); shoulder = U.Damp(shoulder, Sweep(head, side, climbing ? .2f : kind.shot != null ? 1.05f : .8f, .25f), 12, dt); var pivot = head + side * shoulder;
+        float room = Sweep(pivot, -view, want, .28f), free = Mathf.Max(.35f, ClearOf(boss, pivot, -view, room)), cramped = Climbing || !alive ? 0 : 1 - U.Smooth(1.2f, 2.7f, room); lift = snap ? cramped : U.Damp(lift, cramped, cramped > lift ? 9 : 4, dt); dist = snap ? free : Mathf.Min(U.Damp(dist, free, free < dist ? 30 : 5, dt), free + .25f); var cam = Game.cam; var p = pivot - view * dist; var aim = pivot + view * 6;
+        if (lift > .01f) // a wall right behind the hero: the camera climbs first, then draws back over the top of it, and looks over the hero at the enemy
+        {
+            float up = Sweep(p, Vector3.up, 1.7f, .3f) * Mathf.Min(1, lift * 2); p.y += up; var back = -U.Dir(camYaw); float far = 2.4f * Mathf.Max(0, lift * 2 - 1); p += back * ClearOf(boss, p, back, Sweep(p, back, far, .3f)); aim = pivot + view * Mathf.Lerp(6, 9, lift);
+        }
+        p.y = Mathf.Max(p.y, phys.HeightAt(p.x, p.z) + .3f); var rot = Quaternion.LookRotation(aim - p);
+        cutT = snap ? 0 : Mathf.Max(0, cutT - dt); if (cutT > 0) { float k = U.Smooth(0, 1, 1 - cutT / cutDur); p = Vector3.Lerp(cutPos, p, k).Up(Mathf.Sin(Mathf.PI * k) * 1.2f); rot = Quaternion.Slerp(cutRot, rot, k); } cam.transform.SetPositionAndRotation(p + Fx.shake, rot); Game.arena.Open(p, pos);
+        fovNow = snap ? 60 : U.Damp(fovNow, 60 + (sprinting && body.vel.Y(0).magnitude > Run ? 7 : Dodging ? 3 : 0), 6, dt); cam.fieldOfView = fovNow; model.Show(dist > .75f || lift > .4f); snap = false; // never look through the inside of the hero
     }
     /** Moves the camera from where a cutscene left it to behind the hero, looking at e. */
     public void TakeCamera(Foe e, float seconds = 1.3f) { var c = Game.cam; cutPos = c.transform.position; cutRot = c.transform.rotation; cutT = cutDur = seconds; follow = pos; dist = zoom; fovNow = c.fieldOfView; yaw = camYaw = YawTo(e); camPitch = Mathf.Clamp(-Mathf.Atan2(e.height * .5f - 1.6f, U.Flat(e.pos, pos)), -.45f, .1f); }

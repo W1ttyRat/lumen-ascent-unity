@@ -8,7 +8,7 @@ public static class Check
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)] static void Before()
     {
         if (Mode == null) return; Game.manual = true; Rpg.test = true; Application.runInBackground = true; Application.logMessageReceived += (m, st, t) => { if (t is LogType.Error or LogType.Exception or LogType.Assert && !st.Contains("UnityEditor.Search") && ++errors < 12) Say("ERROR " + m.Split('\n')[0] + " @ " + string.Join(" < ", st.Split('\n').Where(x => x.Contains("Assets/Scripts")).Take(3).Select(x => x[(x.IndexOf("(at ") + 4)..].Trim(')')))); };
-        Directory.CreateDirectory("Shots"); var p = Resources.Load<PanelSettings>("Ui/Panel"); uiRt = new RenderTexture(1600, 900, 24); p.targetTexture = uiRt; p.clearColor = true; p.colorClearValue = Color.clear; rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); began = EditorApplication.timeSinceStartup; run.Push(Mode switch { "bot" => Bot.Play(), "host" or "guest" => Duo.Play(Mode == "host"), "text" => Letters(), "pack" => Pack(), "weapons" => Weapons(), "portrait" => Portrait(), "motion" => Moves(), "classes" => Classes(), "scenes" => Scenes(), _ => Tour() }); EditorApplication.update += Tick;
+        Directory.CreateDirectory("Shots"); var p = Resources.Load<PanelSettings>("Ui/Panel"); uiRt = new RenderTexture(1600, 900, 24); p.targetTexture = uiRt; p.clearColor = true; p.colorClearValue = Color.clear; rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); began = EditorApplication.timeSinceStartup; run.Push(Mode switch { "bot" => Bot.Play(), "host" or "guest" => Duo.Play(Mode == "host"), "text" => Letters(), "pack" => Pack(), "weapons" => Weapons(), "portrait" => Portrait(), "motion" => Moves(), "classes" => Classes(), "scenes" => Scenes(), "practice" => Practise(), "rooms" => Rooms(), "mini" => Mini(), _ => Tour() }); EditorApplication.update += Tick;
     }
     public static void Say(string s) => Debug.Log($"LUMEN {s}");
     static void Tick()
@@ -41,6 +41,10 @@ public static class Check
         Game.I.Begin(true); Game.input.fake = true; var r = Game.rpg; while (r.pack.Count < 12) r.Add(r.Roll(3, "chest", true), true); Game.state = "playing"; Game.I.Panel("inventory"); yield return Wait(1); VisualElement Cell(int i) => Game.ui.Root.Q(null, "grid").Children().ElementAt(i); bool Sells() => Game.ui.Root.Query<Button>().ToList().Any(b => b.text == "Sell" || b.Query<Label>().ToList().Any(l => l.text.StartsWith("Sell")) && b.GetFirstAncestorWithClass("tip") != null);
         foreach (int i in new[] { 0, 11 }) { yield return Click(Cell(i)); yield return Wait(.3f); bool ok = Sells(); yield return Snap("pinned" + i); var tip = Game.ui.Root.Q(null, "tip"); var box = tip?.worldBound ?? default; var all = Game.ui.Root.worldBound; Say($"click on {i}: sell {ok}, tip {box}, screen {all}"); if (!ok || box.yMax > all.yMax + 1 || box.xMax > all.xMax + 1 || box.xMin < 0) Debug.LogError("the item shows no way to sell it"); yield return Wait(1); if (ok) { yield return Click(Cell(i)); yield return Wait(1); } }
         var it = r.pack[3]; yield return Click(Cell(3)); yield return Click(Cell(3)); yield return Wait(.3f); Say("double click wears it: " + r.IsWorn(it)); if (!r.IsWorn(it)) Debug.LogError("a double click does not wear the item");
+        foreach (string page in new[] { "skills", "inventory" }) { Game.I.Panel(page); yield return Wait(.3f); Ok("the key switches to " + page, Game.state == "panel" && (Game.ui.Root.Q(null, "stat") != null) == (page == "inventory")); } var rows = Game.ui.Root.Query(null, "attr").ToList().Concat(Game.ui.Root.Query(null, "stat").ToList()).ToList(); int told = 0;
+        foreach (var row in rows) { using (var ev = PointerEnterEvent.GetPooled()) { ev.target = row; row.SendEvent(ev); } yield return Wait(.15f); if (Game.ui.Root.Q(null, "tip") is { } t && t.Query<Label>().ToList().Any(l => l.text.Length > 25) && t.worldBound.yMax <= Game.ui.Root.worldBound.yMax && t.worldBound.xMax <= Game.ui.Root.worldBound.xMax) told++; if (row == rows[2] || row == rows[^4]) yield return Snap("stat-help"); using (var ev = PointerLeaveEvent.GetPooled()) { ev.target = row; row.SendEvent(ev); } yield return Wait(.05f); }
+        Game.I.Resume(); r.AddGold(2000); r.UsePotion(); int had = r.potions, purse = r.gold; Game.I.Panel("merchant"); yield return Wait(.5f); yield return Snap("shop"); yield return Click(Game.ui.Root.Q<Button>("potion")); yield return Wait(.3f); Ok($"the merchant sells a potion for {r.PotionCost}", r.potions == had + 1 && r.gold == purse - r.PotionCost);
+        Ok($"{told} of 15 numbers explain themselves", told == 15);
     }
     static VisualElement GetFirstAncestorWithClass(this VisualElement e, string c) { while (e != null && !e.ClassListContains(c)) e = e.parent; return e; }
     /** Do the letters keep their size after many worlds, and does the inventory open after the game was saved? */
@@ -135,17 +139,51 @@ public static class Check
                     bool fine = a.id switch { "aegis" => P.shield > 0, "challenge" => spot.dare == P && guard, "dome" => circle && guard, "sanctuary" => circle && P.hp > life, "mend" => P.hp > life + P.maxHp * .1f, "dawn" => P.shield > P.maxHp * .15f, "blink" => U.Flat(P.pos, at) > 3 && spot.hp < hp, _ => spot.hp < hp }; Ok($"{a.id}{(full == 1 ? " with every upgrade" : "")}: {(hp - spot.hp) / g.st[0]:0.0} of attack, life {life:0} to {P.hp:0}, shield {P.shield:0}", fine); if (a.id is "sanctuary" or "dawn") spot.stateDur = 0; Steps(6);
                 }
             }
+            Face(9); Steps(.5f); yield return Snap("view"); if (k.id == "starweaver") // the stars fall where the ring lies, not on the nearest enemy
+            {
+                Face(9); float hp = spot.hp, energy = P.energy; string key = "ability" + (Array.FindIndex(k.abilities, a => a.id == "starfall") + 1); Game.input.Tap(key); Game.input.keep.Add(key); Steps(.6f); yield return Snap("aim"); Ok("holding only aims", P.energy >= energy && spot.hp == hp); Game.input.keep.Clear(); Steps(3); yield return Snap("aim-late"); Ok($"letting go casts, {(hp - spot.hp) / g.st[0]:0.0} of attack", P.energy < P.maxEnergy && spot.hp < hp);
+                Steps(36); Face(9); spot.state = "stagger"; spot.stateDur = 1e6f; /* it must not walk into the circle */ P.camYaw += 2.6f; hp = spot.hp; energy = P.energy; Game.input.Tap(key); Game.input.keep.Add(key); Steps(.6f); Game.input.keep.Clear(); Steps(3); Ok("aimed beside the enemy it misses", spot.hp == hp && P.energy < P.maxEnergy - 5); spot.stateDur = 0;
+            }
             Game.I.Panel("skills"); yield return Wait(.4f); yield return Snap("skills-" + k.id); Game.I.Resume();
         }
         if (Hero is not (null or "dawnblade")) yield break; g.Become("starweaver"); Ok("a new class starts without skills", g.skills.All(x => x.rank == 0)); g.Become("dawnblade"); Ok("the first class remembers its skills and upgrades", g.skills.Sum(s => s.rank) == 23 && Rpg.abilities["wave"].rank == 3 && Rpg.abilities["comet"].rank == 0); Ok("and its weapon", g.Fits(g.Worn("weapon"))); g.Become("starweaver"); var alien = g.Roll(20, "chest", true, "weapon"); g.Become("dawnblade"); g.Add(alien, true); var worn = g.Worn("weapon"); g.Equip(alien); Ok("a foreign weapon stays in the pack", g.Worn("weapon") == worn && g.pack.Contains(alien)); Game.I.Panel("inventory"); yield return Wait(.4f); yield return Snap("pack"); Game.I.Resume();
         var b = F.boss; Go(Game.level.Gate, b.pos); for (int i = 0; i < 1500 && !b.active || Game.state == "cutscene"; i++) { Game.input.Tap("jump"); Steps(.016f); } Steps(3); yield return Snap("bosslook");
     }
+    /** What a boss looks like in each stage, and the camera of a hero who stands with the back to the ring. */
+    static IEnumerator Rages(Foe b)
+    {
+        IEnumerator Close(string name) { yield return null; Fx.Update(0); Game.cam.Render(); var t = Grab(rt); File.WriteAllBytes($"Shots/{W}{name}.png", t.EncodeToPNG()); UnityEngine.Object.Destroy(t); } var P = Game.player; b.active = true; var c = Game.level.arena; Game.ui.Bars(false); var d = U.Dir(1); float r = Game.level.arenaRadius; for (int stage = 1; stage < 4; stage++)
+        {
+            if (stage > 1) { b.phase = stage; b.state = "downed"; Game.foes.Rise(b); } b.pos = c.Y(b.pos.y); Go(c + d * (b.height * 1.1f + 2.5f), c); P.Restore(); if (stage > 1) { Steps(1.35f); yield return Close($"rage-{b.type}-{stage}-turn"); } b.state = "stagger"; b.stateDur = 1e6f; Steps(2.5f); yield return Close($"rage-{b.type}-{stage}");
+        }
+        for (int i = 0; i < 2; i++) { Go(c + d * (r - .9f - i * 1.6f), c); P.Restore(); Steps(1.2f); yield return Close($"ring-{b.type}-{i}"); var q = Game.cam.WorldToViewportPoint(P.pos.Up(1.4f)); Ok($"at the ring the hero or the boss stays in the picture, at {q.x:0.00} {q.y:0.00}, {q.z:0.0} m away", Game.cam.WorldToViewportPoint(b.pos.Up(b.height * .6f)) is { z: > 1, x: > 0 and < 1, y: > 0 and < 1 } || q.z > 1 && q.x is > 0 and < 1 && q.y is > 0 and < 1); } b.state = "fight";
+    }
+    /** From the title through every lesson of the practice area with the real controls, once with each class; the save must stay as it was. */
+    static IEnumerator Practise()
+    {
+        Rpg.saveDir = Path.GetFullPath("Temp"); File.Delete("Temp/save.json"); Rpg.test = false; yield return Wait(.5f); yield return Snap("title"); foreach (bool saved in new[] { false, true })
+        {
+            if (saved) { Game.I.Begin(true); Game.rpg.AddGold(77); Game.rpg.Save(); } string before = saved ? File.ReadAllText("Temp/save.json") : null; Game.I.Practise(); for (int i = 0; i < 3000 && !(Game.state == "playing" && Practice.On); i++) yield return null; Game.input.fake = true; var P = Game.player; var F = Game.foes; Steps(1); yield return Snap("practice-start");
+            foreach (var k in saved ? Rpg.Classes[..1] : Rpg.Classes)
+            {
+                Game.rpg.Become(k.id); Practice.Again(); string was = ""; float t = 0; bool snapped = false; int tick = 0; Game.input.keep.Clear();
+                while (!Practice.Done && t < 40)
+                {
+                    string now = Practice.Title; if (now != was) { was = now; t = 0; snapped = false; Game.input.keep.Clear(); Steps(1); if (F.list.Count > 0) Go(F.list[0].pos + U.Dir(1) * 2.4f, F.list[0].pos); } var e = F.list.Find(x => x.alive); if (e != null) P.camYaw = U.Yaw(e.pos - P.pos); P.stamina = P.maxStamina; tick++;
+                    if (now.Contains("Light")) Game.input.Tap("attack"); else if (now.Contains("Heavy")) { if (tick % 10 == 0) Game.input.Tap("heavy"); } else if (now.Contains("Charged")) { if (tick % 30 < 24) Game.input.keep.Add("heavy"); else Game.input.keep.Clear(); } else if (now.Contains("Dodge")) Game.input.Tap("dodge"); else if (now.Contains("Parry")) { if (tick % 5 == 0) Game.input.keep.Clear(); else Game.input.keep.Add("block"); } else if (now.Contains("Aim")) { if (tick % 20 < 10) Game.input.keep.Add("ability4"); else Game.input.keep.Clear(); } else if (tick % 8 == 0) Game.input.Tap("ability" + (1 + tick / 8 % 4));
+                    Game.I.Step(.016f); Steps(.1f); t += .1f; if (!snapped && t > .8f) { snapped = true; yield return Snap($"lesson-{k.id}"); }
+                }
+                Game.input.keep.Clear(); Ok($"{k.name} finishes the lessons, stopped at {Practice.Title}", Practice.Done);
+            }
+            Steps(4); Ok("a target and a partner stay for free practice", F.list.Count(x => x.alive) == 2); for (int i = 0; i < 20 && P.alive; i++) { P.hp = 1; P.TakeDamage(1e6f, null); Steps(.1f); } Ok("the hero falls", !P.alive); Steps(3); Ok("and is back soon", P.alive && Game.state == "playing"); yield return Snap("practice-free"); Game.I.Pause(); yield return Wait(.4f); yield return Snap("practice-menu"); Game.I.Menu(); for (int i = 0; i < 3000 && Game.state != "menu"; i++) yield return null; yield return Wait(.3f); Ok("the save is as it was", saved ? File.ReadAllText("Temp/save.json") == before && Game.rpg.gold == 77 : !File.Exists("Temp/save.json")); Ok("the world is a world again", !Practice.On && F != Game.foes && Game.foes.list.Count > 5);
+        }
+    }
     /** How the boss of this world enters, and with a class every execution of that class, each as one sheet of small pictures. */
     static IEnumerator Scenes()
     {
         var g = Game.I; var P = Game.player; var b = Game.foes.boss; Game.input.fake = true; Steps(.3f); yield return Wait(.5f); g.Begin(true); Bot.Dress(28); if (Hero != null) Game.rpg.Become(Hero); Go(Game.level.Gate, b.pos); P.Restore(); safe = true; Steps(.2f);
-        IEnumerator Film(string name, Action<Action> run) { var s = new List<Color32[]>(); bool over = false; Game.state = "cutscene"; Game.ui.Show(null); run(() => { over = true; Game.state = "playing"; Game.ui.Show("hud"); }); float at = 0; while (!over && at < 70) { Steps(.45f); at += .45f; yield return null; var t = Grab(rt); var q = t.GetPixels32(); var small = new Color32[400 * 225]; for (int y = 0; y < 225; y++) for (int x = 0; x < 400; x++) small[y * 400 + x] = q[y * 4 * 1600 + x * 4]; s.Add(small); UnityEngine.Object.Destroy(t); } int rows = (s.Count + 4) / 5; var o = new Texture2D(2000, rows * 225); for (int i = 0; i < s.Count; i++) o.SetPixels32(i % 5 * 400, (rows - 1 - i / 5) * 225, 400, 225, s[i]); File.WriteAllBytes($"Shots/{W}film-{name}.png", o.EncodeToPNG()); Ok($"{name} lasts {at:0.0} s", over && at > 4); Steps(.5f); }
-        if (Hero == null) { yield return Film("enter-" + b.type, fn => Game.cinema.Entrance(b, fn)); if (Game.level.world != 1) { while (b.def.heir != null) { var old = b; b = Game.foes.Heir(old); yield return Film("after-" + old.type, fn => Game.cinema.Handover(old, b, fn)); Game.foes.Succeed(old, b); } if (Game.level.world == 10) yield return Film("fall-" + b.type, fn => { b.alive = false; b.model.Play("die", 3); Game.cinema.Death(b, fn); }); yield break; } Game.rpg.AddGold(90000); safe = true; // and the merchant's games
+        IEnumerator Film(string name, Action<Action> run) { var s = new List<Color32[]>(); bool over = false; Game.state = "cutscene"; Game.ui.Show(null); run(() => { over = true; Game.state = "playing"; Game.ui.Show("hud"); }); float at = 0; while (!over && at < 70) { Steps(.45f); at += .45f; yield return null; Fx.Update(0); Game.cam.Render(); var t = Grab(rt); var q = t.GetPixels32(); var small = new Color32[400 * 225]; for (int y = 0; y < 225; y++) for (int x = 0; x < 400; x++) small[y * 400 + x] = q[y * 4 * 1600 + x * 4]; s.Add(small); UnityEngine.Object.Destroy(t); } int rows = (s.Count + 4) / 5; var o = new Texture2D(2000, rows * 225); for (int i = 0; i < s.Count; i++) o.SetPixels32(i % 5 * 400, (rows - 1 - i / 5) * 225, 400, 225, s[i]); File.WriteAllBytes($"Shots/{W}film-{name}.png", o.EncodeToPNG()); Ok($"{name} lasts {at:0.0} s", over && at > 4); Steps(.5f); }
+        if (Hero == null) { yield return Film("enter-" + b.type, fn => Game.cinema.Entrance(b, fn)); { while (b.def.heir != null) { var old = b; yield return Rages(old); b = Game.foes.Heir(old); yield return Film("after-" + old.type, fn => Game.cinema.Handover(old, b, fn)); Game.foes.Succeed(old, b); b.active = true; b.state = "fight"; } yield return Rages(b); if (true) yield return Film("fall-" + b.type, fn => { b.alive = false; b.model.Play("die", 3); Game.cinema.Death(b, fn); }); if (Game.level.world != 1) yield break; } Game.rpg.AddGold(90000); safe = true; // and the merchant's games
             for (int i = 0; i < 8; i++)
             {
                 if (Game.state != "panel") g.Panel("merchant"); yield return Wait(.2f); Click("Gamble"); yield return Wait(.2f); int gold = Game.rpg.gold; Click(i % 2 == 0 ? "Open one" : "Offer 500"); Ok("the stake is paid at once", Game.rpg.gold != gold || i % 2 == 0); Ok("one round at a time", Game.ui.Root.Q(null, "chance") != null); foreach (float w in new[] { .5f, .5f, .7f, .5f }) { yield return Wait(w); if (i < 5) yield return Snap($"gamble{i}-{w}{Time.frameCount % 100000}"); } yield return Wait(1.6f); Ok("the round ends", Game.ui.Root.Q(null, "chance") == null);
@@ -153,12 +191,27 @@ public static class Check
             void Click(string s) { var b = Game.ui.Root.Query<Button>().ToList().Find(x => x.text == s || x.Query<Label>().ToList().Exists(l => l.text == s)); using var e = NavigationSubmitEvent.GetPooled(); e.target = b; b.SendEvent(e); } yield break; } b.hidden = false; b.model.Show(true); b.Sync(); foreach (int k in Cinema.Ends[Hero]) { P.Restore(); yield return Film($"end{k}", fn => Game.cinema.Finisher(b, fn, k)); g.Dim(0); }
         var seen = new HashSet<int>(); for (int i = 0; i < 40; i++) seen.Add(Game.cinema.Style(P.kindId)); Ok($"executions of the {Hero}: {string.Join(" ", seen)}", seen.All(x => Cinema.Ends[Hero].Contains(x)) && seen.Count > 1);
     }
+    /** A look into every room of the depths, from the door and from above, and of the seal. */
+    static IEnumerator Rooms()
+    {
+        var g = Game.I; Game.input.fake = true; g.Begin(true); Steps(.5f); var D = Game.depths; Ok("no room stands in another", !D.Clash); Ok($"the gate stands on the ground {D.Entrance}", Mathf.Abs(Game.phys.Ground(D.Entrance.x, D.Entrance.z, D.Entrance.y + .5f) - D.Entrance.y) < .1f && D.Entrance.y > Game.level.killY + 2); Go(D.Entrance + (Game.level.path.OrderBy(q => (q - D.Entrance).sqrMagnitude).First() - D.Entrance).Y(0).normalized * 7, D.Entrance); Steps(.6f); yield return Snap("seal"); safe = true;
+        foreach (var r in D.rooms) { var f = U.Dir(r.d * Mathf.PI / 2); Go(r.o + f * (r.id == 0 ? 7 : 3.4f), r.o + f * 12); Steps(1); yield return Snap($"room{r.id}-{r.kind}"); if (Arg("-top") == null) continue; var c = Game.cam.transform; c.position = r.Mid + Vector3.up * (r.l * .75f + 6) - f * r.l * .45f; c.LookAt(r.Mid); yield return null; yield return Merge($"room{r.id}-above"); }
+        foreach (var c in Game.level.chests.Select(c => c.pos).Concat(Game.level.potions).Concat(Game.level.loot).Concat(Game.level.checkpoints.Select(c => c.pos)).Where(Depths.Under)) { float y = Game.phys.Ground(c.x, c.z, c.y + .5f); if (Mathf.Abs(y - c.y) > .1f) Debug.LogError($"something floats at {c}, floor {y}"); } foreach (var s in Game.level.spawns.Where(s => Depths.Under(s.pos))) if (Mathf.Abs(Game.phys.Ground(s.pos.x, s.pos.z, s.pos.y + .5f) - s.pos.y) > .1f || Game.phys.Blocked(s.pos.x, s.pos.z, s.pos.y, .5f)) Debug.LogError($"a {s.type} has no floor at {s.pos} in room " + string.Join(",", D.rooms.Where(r => Depths.Inside(r, s.pos)).Select(r => $"{r.kind} {Vector3.Dot(s.pos - r.o, U.Dir(r.d * Mathf.PI / 2)):0.0} {Vector3.Dot(s.pos - r.o, U.Right(r.d * Mathf.PI / 2)):0.0}")) + $" floor {Game.phys.Ground(s.pos.x, s.pos.z, s.pos.y + .5f)}, blocked {Game.phys.Blocked(s.pos.x, s.pos.z, s.pos.y, .5f)}");
+    }
+    /** The mini-boss: its entrance, every attack in both stages, its end, and the way back. */
+    static IEnumerator Mini()
+    {
+        var g = Game.I; var P = Game.player; var F = Game.foes; Game.input.fake = true; g.Begin(true); int lvl = new[] { 1, 3, 7, 11, 14, 17, 20, 23, 26, 29, 30 }[Game.level.world]; while (Game.rpg.level < lvl) Game.rpg.AddXp(500); Bot.Dress(lvl); P.Restore(); safe = true; var b = F.boss; Go(Game.level.Gate, b.pos); for (int i = 0; i < 120 && Game.state != "cutscene"; i++) Steps(.016f); Ok("the entrance plays", Game.state == "cutscene"); for (int i = 0; i < 12 && Game.state == "cutscene"; i++) { Steps(.75f); yield return Snap("mini-in"); }
+        for (int i = 0; i < 600 && Game.state == "cutscene"; i++) Steps(.016f); Say($"{b.type}: {b.maxHp:0} life, level {b.level}, {b.height:0.0} m, state {Game.state}"); Steps(2); foreach (int stage in new[] { 1, 2 }) { b.phase = stage; foreach (var a in F.Attacks.ToArray()) { P.Restore(); if (b.state is "downed" or "phase" || !b.alive) break; F.Force(a); Steps(.8f); yield return Snap($"{stage}-{a}"); Steps(.8f); yield return Snap($"{stage}-{a}"); if (Arg("-cam") != null) { var r = Game.depths.rooms[^1]; var q = Quaternion.Euler(0, -90 * r.d, 0); Say($"{stage}-{a} hero {q * (P.pos - r.o)} camera {q * (Game.cam.transform.position - r.o)} dead {!P.alive}"); if (a == F.Attacks.Last()) foreach (var x in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None)) if (x.bounds.Intersects(new Bounds(Vector3.Lerp(P.pos.Up(1.5f), Game.cam.transform.position, .6f), Vector3.one))) Say($"between: {x.transform.parent?.name}/{x.name} {x.bounds.size} on {x.enabled && x.gameObject.activeInHierarchy}"); } Steps(1.6f); } }
+        b.phase = 1; b.state = "fight"; b.hp = b.maxHp * .5f; F.Damage(b, 5, default); for (int i = 0; i < 200 && b.state != "downed"; i++) Steps(.016f); Ok("it kneels at half", b.state == "downed"); Steps(1); yield return Snap("mini-knees"); b.hp = 1; b.phase = 2; b.state = "fight"; F.Damage(b, 50, default); for (int i = 0; i < 7 && Game.state == "cutscene"; i++) { Steps(.8f); yield return Snap("mini-out"); } for (int i = 0; i < 600 && Game.state == "cutscene"; i++) Steps(.016f); Steps(3); yield return Snap("mini-after");
+        var D = Game.depths; Ok("the seal is broken and the world's boss waits", D.open && Game.state == "playing" && F.boss != null && F.boss.type == Game.I.levelData.bossType && F.boss.hidden); Go(D.Out + (F.boss.pos - F.boss.pos), D.Out + Vector3.forward); Steps(.3f); yield return Bot.Talk(); Steps(1.2f); Ok($"the gate leads back {P.pos}", !Depths.Under(P.pos)); yield return Snap("mini-back");
+    }
     static IEnumerator Tour()
     {
-        var g = Game.I; var P = Game.player; var F = Game.foes; Game.input.fake = true; Steps(.5f); yield return Wait(1); yield return Snap("title"); g.Begin(true); if (Game.level.world > 3) { while (Game.rpg.level < 28) Game.rpg.AddXp(9000); while (Game.rpg.points > 0) Game.rpg.SpendPoint(1); Bot.Dress(28); P.Restore(); } Steps(1); yield return Snap("start"); Steps(3); yield return Snap("hermit");
+        var g = Game.I; var P = Game.player; var F = Game.foes; Game.input.fake = true; Steps(.5f); yield return Wait(1); yield return Snap("title"); g.Begin(true); if (Game.level.world > 3) { while (Game.rpg.level < 28) Game.rpg.AddXp(9000); while (Game.rpg.points > 0) Game.rpg.SpendPoint(1); Bot.Dress(28); P.Restore(); } Steps(1); yield return Snap("start"); Steps(3);
         if (Game.level.world == 1) { foreach (var id in new[] { "wild", "rime", "dragon", "blood", "widow", "foxfire", "seraph", "prism" }) { Game.rpg.Unlock(id); Game.rpg.SetSkin(id); Steps(1); yield return Snap("skin-" + id); P.camYaw = P.yaw; Game.input.Tap("jump"); g.Step(.016f); Steps(.35f); yield return Snap("skin-" + id + "-air"); Steps(1); } Game.rpg.SetSkin("aurora"); }
         foreach (var type in F.list.Where(x => !x.isBoss).Select(x => x.type).Distinct().ToArray()) { var e = F.list.First(x => x.type == type && x.alive); Go(e.pos + U.Dir(e.yaw) * 3.2f, e.pos); P.hp = 500; P.energy = 100; Steps(1.4f); Game.input.Tap("attack"); g.Step(.016f); Steps(.22f); yield return Snap("fight-" + type); P.hp = 500; Game.input.Tap("ability" + (1 + n / 2 % 3)); g.Step(.016f); Steps(.35f); yield return Snap("power-" + type); }
-        var task = Game.level.task; if (Game.level.world > 3 && !string.IsNullOrEmpty(task?.name)) { var h = Game.level.hermit; Go(h + (Game.level.start.pos - h).Y(0).normalized * 3, h); Steps(.8f); yield return Snap("stranger"); if (Game.world.quest.Target is { } q) { Go(q + new Vector3(3.4f, .2f, 0), q); Steps(.8f); yield return Snap("errand"); } if (Game.level.nests is { Length: > 0 } nests) { Go(nests[0].pos + new Vector3(2.6f, .2f, 0), nests[0].pos); Steps(1.8f); yield return Snap("nest"); Steps(2.5f); yield return Snap("hatch"); } }
+        if (Game.depths is { } D) { Go(D.Entrance + (Game.level.path.OrderBy(q => (q - D.Entrance).sqrMagnitude).First() - D.Entrance).Y(0).normalized * 6, D.Entrance); Steps(.6f); yield return Snap("gate"); D.Heard(Depths.Freed, 0); Steps(2); Say($"the seal is open, boss {F.boss?.type}"); }
         Go(Game.level.chests[0].pos + Vector3.back * 2, Game.level.chests[0].pos); Steps(.6f); yield return Snap("chest"); Go(Game.level.merchant.pos + U.Dir(Game.level.merchant.yaw * Mathf.Deg2Rad) * 2.6f, Game.level.merchant.pos); Steps(.6f); yield return Snap("merchant");
         for (int i = 0; i < 8; i++) Game.rpg.Add(Game.rpg.Roll(4, "chest", true), true); Game.rpg.Equip(Game.rpg.pack[0]); Game.rpg.AddXp(500); Game.rpg.AddGold(900); Steps(.2f); foreach (var s in new[] { "inventory", "skills", "merchant" }) { g.Panel(s); yield return Wait(.5f); yield return Snap(s); g.Resume(); } g.Pause(); Game.rpg.Complete(1); Game.ui.Show("worlds"); yield return Wait(.5f); yield return Snap("worlds"); g.Resume(); g.Pause(); yield return Wait(.5f); yield return Snap("pause"); g.Resume();
         var b = F.boss; Go(Game.level.Gate, b.pos); P.hp = 900; for (int i = 0; i < 90 && Game.state != "cutscene"; i++) Steps(.016f); Steps(1.6f); yield return Snap("wake"); Steps(1.9f); yield return Snap("hero"); Steps(2); yield return Snap("roar"); for (int i = 0; i < 600 && Game.state == "cutscene"; i++) Steps(.016f); Steps(1.5f); yield return Snap("arena");
@@ -191,14 +244,14 @@ public static class Bot
         while (!(done?.Invoke() ?? At(to, near)))
         {
             if (Game.state == "dead") { yield return Revive(); yield return Along(Near(to)); start = t; continue; } if (Game.state != "playing") yield break; if (t - start - fought > 60) { Debug.LogError($"stuck on the way to {what}: at {P.pos}, wanted {to}, climbing {P.Climbing}, attacking {P.Attacking}, stamina {P.stamina:0}, ground {P.onGround}, speed {P.body.vel}, holds {Game.input.move}, next to " + string.Join("; ", F.list.Where(x => Vector3.Distance(x.pos, P.pos) < 4).Select(x => $"{x.type} {x.state} {x.hp:0}/{x.maxHp:0} {x.pos} home {x.home} alive {x.alive}"))); P.Spawn(to.Up(.3f), P.yaw); yield break; }
-            if (P.body.onGround && P.pos.y < floor - 4 && !P.Climbing && fallen++ < 25) { Check.Say($"fell on the way to {what}"); int goal = Near(to), i = goal; while (i > 0 && Game.level.path[i].y > P.pos.y + 1.5f) i--; for (; i <= goal; i++) yield return Go(Game.level.path[i], 1, "path point " + i); start = t; fought = 0; last = P.pos; floor = Mathf.Min(P.pos.y, to.y); continue; }
+            if (what.StartsWith("path") && (int)((t - start) * 60) % 600 == 599) Check.Say($"slow to {what}: {P.pos} fought {fought:0} stuck {stuck:0.0}"); if (P.body.onGround && P.pos.y < floor - 4 && !P.Climbing && fallen++ < 25) { Check.Say($"fell on the way to {what}"); int goal = Near(to), i = goal; while (i > 0 && Game.level.path[i].y > P.pos.y + 1.5f) i--; for (; i <= goal; i++) yield return Go(Game.level.path[i], 1, "path point " + i); start = t; fought = 0; last = P.pos; floor = Mathf.Min(P.pos.y, to.y); continue; }
             if ((P.pos - last).sqrMagnitude > 64) { last = P.pos; yield return Along(Near(to)); start = t; fought = 0; continue; } // fell and was put back
             var e = P.Climbing ? null : Threat(); if (e != null && fought < 90) { fought += Dt; Frame(e.pos, true); }
             else
             {
                 var d = (to - P.pos).Y(0).normalized; bool gap = P.body.onGround && Game.phys.Ground(P.pos.x + d.x * .7f, P.pos.z + d.z * .7f, P.pos.y + .5f) < P.pos.y - 1 && to.y > P.pos.y - 1; if (side > 0) side -= Dt;
                 Frame(side > 0 && !P.Climbing ? P.pos + (d + new Vector3(d.z, 0, -d.x) * ((int)(t / 3) % 2 * 3 - 1.5f)) * 3 : to, false, gap || P.body.hitWall && P.body.onGround && stuck > .4f && !P.Climbing);
-                stuck = (P.pos - last).magnitude < .01f ? stuck + Dt : Mathf.Max(0, stuck - Dt * .5f); if (stuck > .8f && side <= 0) { side = .9f; stuck = .3f; } last = P.pos;
+                stuck = (P.pos - last).magnitude < .01f ? stuck + Dt : Mathf.Max(0, stuck - Dt * .5f); if (stuck > .8f && side <= 0) { side = .9f; stuck = .3f; } if ((P.pos - last).sqrMagnitude <= 64) last = P.pos;
             }
             if (++k % 60 == 0) yield return null;
         }
@@ -206,46 +259,56 @@ public static class Bot
     static IEnumerator Revive() { deaths++; Check.Say($"fell at {P.pos}, {t:0} s"); for (int i = 0; i < 150; i++) Frame(null); Game.I.Respawn(); yield return null; }
     static int Near(Vector3 p) { var w = Game.level.path; int n = 0; for (int i = 1; i < w.Length; i++) if (Far(w[i] - p) < Far(w[n] - p)) n = i; return n; } static float Far(Vector3 v) => v.Y(v.y * 3).sqrMagnitude; // a path above or below is no path
     static IEnumerator Along(int b) { int a = Near(P.pos), s = b >= a ? 1 : -1; for (int i = a; i != b + s; i += s) yield return Go(Game.level.path[i], 1, "path point " + i); }
-    static IEnumerator Talk() { for (int i = 0; i < 20; i++) Frame(null); Game.input.Tap("interact"); Game.input.fake = true; Game.input.Read(); Game.input.Tap("interact"); Game.I.Step(Dt); yield return null; }
-    /** The side ways that only an errand uses: stones behind the fifth island, planks up the pagoda. */
-    static List<Vector3> Side(int world)
-    {
-        var l = new List<Vector3>(); if (world == 5) { l.Add(new(-4, 25.4f, -61)); for (int i = 1; i <= 5; i++) l.Add(new(-Mathf.Lerp(1.6f, -18.2f, (i - .35f) / 5.2f), Mathf.Lerp(25.4f, 31.8f, i / 6f), -62 - 2.4f * Mathf.Sin(i * 1.5f))); l.Add(Game.level.petals[0]); return l; } if (world != 7) return null;
-        l.Add(new(37.6f, 22.8f, -30.8f)); for (int i = 0; i < 16; i++) { float y = 24.1f + i * 1.3f; int k = i % 6; bool left = k > 3 || k == 0 && i > 0; l.Add(new(31 - ((k > 3 ? 6 - k : k) - 1.5f) * 2.7f, y, -38 + 1.4f * 4.6f * (1 - .14f * Mathf.Max(0, (y - 24.6f) / 4.1f)) + (left ? 2.65f : .75f))); } l.Add(Game.level.petals[0]); return l;
-    }
+    public static IEnumerator Talk() { for (int i = 0; i < 20; i++) Frame(null); Game.input.Tap("interact"); Game.input.fake = true; Game.input.Read(); Game.input.Tap("interact"); Game.I.Step(Dt); yield return null; }
     public static IEnumerator Play()
     {
-        var g = Game.I; var q = Game.world.quest; Game.input.fake = true; if (Check.Hero != null) Game.rpg.Become(Check.Hero); g.Begin(true); int lvl = new[] { 1, 1, 5, 9, 13, 16, 19, 22, 25, 28, 30 }[Game.level.world]; while (Game.rpg.level < lvl) Game.rpg.AddXp(100); while (Game.rpg.points > 0) Game.rpg.SpendPoint(Game.rpg.points % 2); if (lvl > 1) Dress(lvl); P.Restore(); for (int i = 0; i < 240; i++) Frame(null); yield return null;
-        var task = Game.level.task; bool quest = !string.IsNullOrEmpty(task?.name);
-        if (!quest) { } else if (task.kind == "relay") foreach (var m in Game.level.petals) // one flame at a time
+        var g = Game.I; Game.input.fake = true; if (Check.Hero != null) Game.rpg.Become(Check.Hero); g.Begin(true); int lvl = new[] { 1, 1, 5, 9, 13, 16, 19, 22, 25, 28, 30 }[Game.level.world]; while (Game.rpg.level < lvl) Game.rpg.AddXp(100); while (Game.rpg.points > 0) Game.rpg.SpendPoint(Game.rpg.points % 2); if (lvl > 1) Dress(lvl); P.Restore(); for (int i = 0; i < 240; i++) Frame(null); yield return null;
+        if (Game.level.world is 5 or 7 or 9) Check.Say("path " + string.Join(" ", Game.level.path.Take(14).Select((p, i) => $"{i}{p}")));
+        if (Game.depths is { } D)
         {
-            for (int tries = 0; tries < 4; tries++) { string text = null; yield return Along(Near(task.source)); yield return Go(task.source, 2.4f, "the fire"); yield return Talk(); text = q.Text; yield return Along(Near(m)); yield return Go(m, 1.8f, "a brazier"); if (q.Mask != 0 && !text.StartsWith("Light")) break; if (q.Lit(m)) break; Check.Say("the flame died on the way"); } Check.Say($"brazier lit at {t:0} s");
+            yield return Along(Near(D.Entrance)); yield return Go(D.Entrance, 2, "the gate"); yield return Talk(); if (!Depths.Under(P.pos)) { Debug.LogError("the gate does not lead down"); yield break; } Check.Say($"below at {t:0} s"); Check.Say("climbs " + string.Join("; ", Game.phys.climbs.Where(c => c.center.x < 900).Select(c => $"{c.center} n {c.normal} w {c.width} h {c.height}"))); yield return Below(D); if (!D.open) { Debug.LogError("the seal did not break"); yield break; }
+            yield return Go(D.Out, 1.8f, "the gate back"); yield return Talk(); if (Depths.Under(P.pos)) Debug.LogError("the gate does not lead back"); Check.Say($"back above at {t:0} s, {saves} top-ups, {deaths} deaths"); yield return Check.Snap("bot-open");
         }
-        else if (task.kind == "rite")
-        {
-            yield return Along(Near(Game.level.hermit)); yield return Go(Game.level.hermit, 2.4f, "the circle"); yield return Talk(); Check.Say($"{q.Text} at {t:0} s"); int beat = 0; for (float to = t + 120; t < to && !q.open;) { if (Game.state == "dead") { yield return Revive(); yield return Along(Near(Game.level.hermit)); yield return Go(Game.level.hermit, 2.4f, "the circle"); yield return Talk(); } var e = Threat(); bool far = U.Flat(P.pos, Game.level.hermit) > 3.5f; Frame(e != null && !far ? e.pos : far ? Game.level.hermit : null, e != null); if (++beat % 60 == 0) yield return null; if (beat == 600) yield return Check.Snap("bot-rite"); }
-        }
-        else if (task.kind is "order" or "chase" or "nests")
-        {
-            for (int i = 0; i < 60 && !q.Back; i++) { var to = q.Target.Value; long had = q.Mask; int at = q.State; yield return Along(Near(to)); yield return Go(to, task.kind == "nests" ? 1.9f : task.kind == "order" ? 1.6f : 1, "errand " + i, () => q.Mask != had || q.State != at || At(to, task.kind == "nests" ? 1.9f : task.kind == "order" ? 2 : 1)); if (task.kind == "order") { yield return Talk(); if (q.Mask == had) Check.Say("no answer from the stone, " + q.Text); } else if (task.kind == "nests") for (int j = 0; j < 180 && q.Mask == had; j++) Frame(to, true); if (q.Mask != had || q.State != at) Check.Say($"{q.Text} at {t:0} s"); for (int j = 0; j < 110 && task.kind == "chase"; j++) Frame(null); if (i % 3 == 0) yield return Check.Snap("bot-errand"); }
-        }
-        else if (Side(Game.level.world) is { } side)
-        {
-            yield return Along(Near(side[0])); for (int i = 0; i < side.Count; i++) yield return Go(side[i], .7f, "side step " + i, () => q.Back || At(side[i], .7f)); Check.Say($"{q.Text} at {t:0} s"); yield return Check.Snap("bot-errand"); P.Spawn(side[0].Up(.2f), 0); // the way back is the same jumps downwards
-        }
-        else for (int i = 0; i < 30 && !q.Back; i++) { var to = q.Target.Value; yield return Along(Near(to)); string text = q.Text; yield return Go(to, 1, "errand " + i, () => q.Text != text || U.Flat(P.pos, to) < 1 && Threat() == null); // the prey walks about, so look again where it is
-            if (q.Text != text) Check.Say($"{q.Text} at {t:0} s"); }
-        if (quest && !q.open) { yield return Along(Near(Game.level.hermit)); yield return Go(Game.level.hermit, 2.4f, "the hermit"); yield return Talk(); } if (!q.open) { Debug.LogError("the way did not open: " + q.Text); q.Open(); } yield return Check.Snap("bot-open");
         for (int i = Near(P.pos); i < Game.level.path.Length && Game.state == "playing"; i++) { yield return Go(Game.level.path[i], 1, "path point " + i); if (i % 6 == 0) { Check.Say($"path {i} at {t:0} s, level {Game.rpg.level}, {g.run.kills} kills"); yield return Check.Snap("bot-path" + i); } }
+        float from = t; yield return Fight(false);
+        Check.Say($"WORLD {Game.level.world} COMPLETE in {t:0} s of play, boss took {t - from:0} s, level {Game.rpg.level}, {g.run.kills} kills, {saves} top-ups, {deaths} deaths"); for (int i = 0; i < 90; i++) Frame(null); yield return Check.Snap("bot-complete");
+    }
+    /** Fights the boss until it is over: the mini-boss when the seal breaks, the boss when the world is won. */
+    static IEnumerator Fight(bool mini)
+    {
         yield return Go(Game.level.bossTrigger, 1, "the boss", () => Game.state == "cutscene" || F.boss.active); if (!F.boss.active) yield return Go(Game.level.Gate, 1, "the arena", () => Game.state == "cutscene" || F.boss.active); Check.Say($"boss at {t:0} s, level {Game.rpg.level}, {g.run.kills} kills, {saves} top-ups, {deaths} deaths"); float from = t; int shown = 0, k = 0; string was = "";
-        while (Game.state != "complete")
+        while (Game.state != "complete" && !(mini && Game.depths.open && Game.state == "playing"))
         {
-            if (t - from > 900) { Debug.LogError($"the boss took too long: {F.boss.hp}/{F.boss.maxHp}, {F.boss.state}, game {Game.state}"); yield break; } if (Game.state != was) { was = Game.state; Check.Say($"  {was} at {t - from:0} s, boss {F.boss.hp:0}/{F.boss.maxHp:0} phase {F.boss.phase}"); }
-            if (Game.state == "dead") { yield return Revive(); yield return Along(Game.level.path.Length - 1); yield return Go(Game.level.bossTrigger, 1, "the boss", () => F.boss.active); if (!F.boss.active) yield return Go(Game.level.Gate, 1, "the arena", () => F.boss.active); continue; }
+            if (t - from > 900) { Debug.LogError($"the boss took too long: {F.boss.hp}/{F.boss.maxHp}, {F.boss.state}, game {Game.state}"); yield break; } if (Game.state != was && F.boss != null) { was = Game.state; Check.Say($"  {was} at {t - from:0} s, boss {F.boss.hp:0}/{F.boss.maxHp:0} phase {F.boss.phase}"); }
+            if (Game.state == "dead") { yield return Revive(); if (mini) yield return Walk(Game.depths); else yield return Along(Game.level.path.Length - 1); yield return Go(Game.level.bossTrigger, 1, "the boss", () => F.boss.active); if (!F.boss.active) yield return Go(Game.level.Gate, 1, "the arena", () => F.boss.active); continue; }
             if (Game.state == "timing") { var dial = Game.cinema.dial; bool hit = dial.angle > dial.from + 5 && dial.angle < dial.from + Cinema.Dial.Arc - 5; Game.input.Read(); if (hit) Game.input.Tap("jump"); t += Dt; g.Step(Dt); }
             else if (Game.state == "playing") { var b = F.boss; if (F.Finishable != null) { Game.input.Read(); Game.input.Tap("interact"); t += Dt; g.Step(Dt); } else Frame(b.pos, U.Flat(b.pos, P.pos) < b.radius + 3); if ((int)(t * 60) % 3000 == 0 && shown++ < 4) yield return Check.Snap("bot-boss"); }
             else Frame(null); if (++k % 60 == 0) yield return null;
         }
-        Check.Say($"WORLD {Game.level.world} COMPLETE in {t:0} s of play, boss took {t - from:0} s, level {Game.rpg.level}, {g.run.kills} kills, {saves} top-ups, {deaths} deaths"); for (int i = 0; i < 90; i++) Frame(null); yield return Check.Snap("bot-complete");
     }
+    static Game g => Game.I; static readonly HashSet<int> seenRooms = new();
+    static IEnumerator Below(Depths D) { yield return Walk(D); yield return Fight(true); }
+    /** Along the way through the depths: at every step it does what the step asks for. */
+    static IEnumerator Walk(Depths D)
+    {
+        int at = 0; for (int i = 1; i < D.way.Count; i++) if ((D.way[i].At - P.pos).sqrMagnitude < (D.way[at].At - P.pos).sqrMagnitude) at = i; float since = t; int falls = 0;
+        for (int i = at; i < D.way.Count; i++)
+        {
+            var n = D.way[i]; var r = D.rooms.Find(x => x.nodes.Contains(n)); if (seenRooms.Add(r.id)) { Check.Say($"room {r.id} {r.kind} {r.arg} at {t:0} s, {saves} top-ups, {falls} falls"); } bool back = false, thrown = false; float start = t; var last = P.pos; int beat = 0;
+            while (true)
+            {
+                if (Game.state == "dead") { yield return Revive(); back = true; break; } if (Game.state != "playing") yield break; if (thrown) { falls++; back = true; break; } var to = n.At; bool there = U.Flat(P.pos, to) < (n.on ? 1.1f : .75f) && Mathf.Abs(P.pos.y - to.y) < 1.2f && !P.Climbing && P.body.onGround;
+                if (there && (n.until?.Invoke() ?? true)) break; if (t - start > 150) { Debug.LogError($"stuck in room {r.id} {r.kind} at step {r.nodes.IndexOf(n)}: at {P.pos}, wanted {to}, text {D.Text}, foes " + string.Join("; ", F.list.Where(x => x.alive && !x.isBoss && Vector3.Distance(x.pos, P.pos) < 40).Select(x => $"{x.type} {x.state} {x.pos}"))); P.Spawn(to.Up(.2f), P.yaw); break; }
+                var e = P.Climbing || n.on != null || r.kind is "T" or "G" or "L" ? null : Threat(); if (e == null && r.kind is "H" or "A" && r.begun && !r.done) e = F.list.Where(x => x.alive && !x.isBoss && Depths.Inside(r, x.pos)).OrderBy(x => (x.pos - P.pos).sqrMagnitude).FirstOrDefault();
+                if (e != null) Frame(e.pos, true, stuckFor > .5f); else if (there) { if (n.until != null && ++beat % 30 == 0 && r.kind is "V" or "M") yield return Talk(); else Frame(null, false, false); }
+                else
+                {
+                    var d = (to - P.pos).Y(0); var f = d.normalized; bool gap = P.body.onGround && d.magnitude > .8f && Game.phys.Ground(P.pos.x + f.x * .6f, P.pos.z + f.z * .6f, P.pos.y + .5f) < P.pos.y - 1.5f; bool again = !P.body.onGround && P.body.vel.y < -1 && d.magnitude > 1.2f && Game.phys.Ground(P.pos.x, P.pos.z, P.pos.y + .3f) < P.pos.y - 1.2f; Frame(to, false, gap || again || P.body.hitWall && P.body.onGround && stuckFor > .35f && !P.Climbing);
+                }
+                stuckFor = (P.pos - last).magnitude < .012f && !there ? stuckFor + Dt : 0; thrown = (P.pos - last).magnitude > 2.5f; last = P.pos; if (++steps % 60 == 0) yield return null; if (steps % 5400 == 0) yield return Check.Snap("bot-below");
+            }
+            if (back) { int k = i; float best = 1e9f; for (int j = 0; j <= i; j++) { float q = (D.way[j].At - P.pos).sqrMagnitude; if (q < best) { best = q; k = j; } } i = k - 1; }
+        }
+    }
+    static float stuckFor; static int steps;
 }

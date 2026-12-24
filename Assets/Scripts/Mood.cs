@@ -2,12 +2,14 @@
 using UnityEngine; using UnityEngine.Rendering; using UnityEngine.Rendering.Universal;
 public class Mood
 {
-    readonly Stage s; readonly float sun, hemi, env, rays, bloom, threshold, contrast, saturation, vignette; readonly Color warm; readonly ColorAdjustments grade; readonly Bloom glow; readonly Vignette edge; readonly SplitToning tone; float boss, shown = -1;
+    readonly Stage s; readonly float sun0, hemi0, env0, rays0; float sun, hemi, env, rays; readonly float bloom, threshold, contrast, saturation, vignette; readonly Color warm; readonly ColorAdjustments grade; readonly Bloom glow; readonly Vignette edge; readonly SplitToning tone; float boss, shown = -1;
     public Mood(Stage stage, VolumeProfile p)
     {
         T Get<T>() where T : VolumeComponent => p.TryGet(out T x) ? x : p.Add<T>(true); s = stage; grade = Get<ColorAdjustments>(); glow = Get<Bloom>(); edge = Get<Vignette>(); tone = Get<SplitToning>(); foreach (var c in new VolumeParameter[] { grade.contrast, grade.saturation, glow.intensity, glow.threshold, edge.intensity, tone.shadows, tone.highlights }) c.overrideState = true;
-        sun = s.sun.intensity; warm = s.sun.color; hemi = s.hemi; env = s.env; rays = s.rays; bloom = glow.intensity.value; threshold = glow.threshold.value; contrast = grade.contrast.value; saturation = grade.saturation.value; vignette = edge.intensity.value; Update(0, false);
+        sun = sun0 = s.sun.intensity; warm = s.sun.color; hemi = hemi0 = s.hemi; env = env0 = s.env; rays = rays0 = s.rays; bloom = glow.intensity.value; threshold = glow.threshold.value; contrast = grade.contrast.value; saturation = grade.saturation.value; vignette = edge.intensity.value; Update(0, false);
     }
+    /** Another place, with a part of the light of the world above. */
+    public void Base(float sunK, float hemiK, float envK, float raysK) { sun = sun0 * sunK; hemi = hemi0 * hemiK; env = env0 * envK; rays = rays0 * raysK; shown = -1; Update(0, false); }
     public void Update(float dt, bool fight)
     {
         boss = Mathf.MoveTowards(boss, fight ? 1 : 0, dt / 2); if (boss == shown) return; shown = boss; float k = U.Smooth(0, 1, boss); float L(float a, float b) => Mathf.Lerp(a, b, k); // k: 0 the glow, 1 the boss fight

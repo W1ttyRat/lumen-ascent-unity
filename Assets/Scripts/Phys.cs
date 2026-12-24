@@ -18,12 +18,15 @@ public class Phys
     readonly LevelData level; readonly Dictionary<int, List<Solid>> grid = new(); readonly List<Solid> dynamics = new(), near = new(); int stamp = 1; public LevelData.Climb[] climbs;
     static int Key(int i, int j) => i * 73856 + j; static int Fl(float v) => Mathf.FloorToInt(v / Cell);
 
-    public Phys(LevelData l) { level = l; climbs = (LevelData.Climb[])l.climbs.Clone(); for (int i = 0; i < l.solids.Length; i++) { var s = l.solids[i]; int k = System.Array.FindIndex(l.movers ?? new LevelData.Mover[0], m => m.solid == i); var c = Add(new Solid { dynamic = k >= 0, box = s.box, center = s.center, half = s.half, radius = s.radius, yaw = s.yaw, surface = s.surface }); if (k >= 0) movers.Add((l.movers[k], c)); } var g = GameObject.Find("Movers"); if (g) raft = g.transform; }
-    readonly List<(LevelData.Mover m, Solid s)> movers = new(); readonly Transform raft;
+    public Phys(LevelData l) { level = l; climbs = (LevelData.Climb[])l.climbs.Clone(); for (int i = 0; i < l.solids.Length; i++) { var s = l.solids[i]; int k = System.Array.FindIndex(l.movers ?? new LevelData.Mover[0], m => m.solid == i); var c = Add(new Solid { dynamic = k >= 0, box = s.box, center = s.center, half = s.half, radius = s.radius, yaw = s.yaw, surface = s.surface }); if (k >= 0) movers.Add((l.movers[k], c, null)); } var g = GameObject.Find("Movers"); if (g) raft = g.transform; }
+    /** A floating stone; t is what the player sees of it. */
+    public void Mover(Vector3 at, Vector3 half, float yaw, float period, Vector3[] track, Transform t) { var s = Add(new Solid { box = true, dynamic = true, center = at.Up(-half.y), half = half, yaw = yaw }); movers.Add((new LevelData.Mover { period = period, track = track }, s, t)); }
+    public void Climb(LevelData.Climb c) { System.Array.Resize(ref climbs, climbs.Length + 1); climbs[^1] = c; }
+    readonly List<(LevelData.Mover m, Solid s, Transform t)> movers = new(); readonly Transform raft;
     /** Moves the floating platforms along their tracks and carries whoever stands on them. */
     public void Drive(float time, IEnumerable<Body> riders)
     {
-        foreach (var (m, s) in movers) { float f = Mathf.Repeat(time / m.period, 1) * m.track.Length; int i = (int)f % m.track.Length; var p = Vector3.Lerp(m.track[i], m.track[(i + 1) % m.track.Length], f - (int)f); var d = p - s.center; s.center = p; if (raft) raft.position = p; if (d.sqrMagnitude > 1) continue; foreach (var b in riders) if (b.ground == s && b.onGround) b.pos += d; }
+        foreach (var (m, s, t) in movers) { float f = Mathf.Repeat(time / m.period, 1) * m.track.Length; int i = (int)f % m.track.Length; var p = Vector3.Lerp(m.track[i], m.track[(i + 1) % m.track.Length], f - (int)f); if (t) { t.position = p; p.y -= s.half.y; } else if (raft) raft.position = p; var d = p - s.center; s.center = p; if (d.sqrMagnitude > 1) continue; foreach (var b in riders) if (b.ground == s && b.onGround) b.pos += d; }
     }
     public Solid Add(Solid c)
     {
@@ -53,7 +56,7 @@ public class Phys
 
     public void Move(Body b, float dt)
     {
-        ref var p = ref b.pos; ref var v = ref b.vel; if (!b.flying) v.y = Mathf.Max(v.y - Gravity * dt, -45); int n = Mathf.Clamp(Mathf.CeilToInt(v.magnitude * dt / (b.radius * .5f)), 1, 12); float h = dt / n; bool was = b.onGround, grounded = was; b.onGround = false; b.hitWall = false; b.landSpeed = 0; var lim = level.bounds;
+        ref var p = ref b.pos; ref var v = ref b.vel; if (!b.flying) v.y = Mathf.Max(v.y - Gravity * dt, -45); int n = Mathf.Clamp(Mathf.CeilToInt(v.magnitude * dt / (b.radius * .5f)), 1, 12); float h = dt / n; bool was = b.onGround, grounded = was; b.onGround = false; b.hitWall = false; b.landSpeed = 0; var lim = level.Edge(p.x);
         for (int s = 0; s < n; s++)
         {
             float ox = p.x, oz = p.z, step = grounded ? Step : .25f; p.x = Mathf.Clamp(p.x + v.x * h, lim.x, lim.y); p.z = Mathf.Clamp(p.z + v.z * h, lim.z, lim.w);

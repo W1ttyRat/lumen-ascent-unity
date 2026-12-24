@@ -15,7 +15,7 @@ public class Arena
     void Crush(Rock r) { bool on = Net.rec; Net.rec = false; Net.Rock(rocks.IndexOf(r)); r.hp = 0; r.solid.disabled = true; r.go.SetActive(false); var p = r.pos.Up(1.4f); Fx.Burst("stone", p, null, 2.6f, default, 40); Fx.Burst("dust", p, null, 2.4f, default, 26); Game.sound.Play("stone_crumble", 1, r.pos); Fx.Shake(.25f, .3f); Net.rec = on; }
     public void Update(float dt)
     {
-        var b = Game.foes.boss; bool on = b is { alive: true, active: true } || Versus.On, show = Game.state != "cutscene"; root.gameObject.SetActive(show); if (!show) return; int stage = on ? b?.phase ?? 1 : 0; if (stage != phase || who != b) { foreach (var r in rocks) { if (r.hp == 0) { r.up = 0; r.go.SetActive(true); } r.hp = 3; r.press = 0; } phase = stage; who = b; } // what was broken stands again with every stage
+        var b = Game.arena == this ? Game.foes.boss : null; bool on = b is { alive: true, active: true } || Versus.On || Practice.On, show = Game.state != "cutscene"; root.gameObject.SetActive(show); if (!show) return; int stage = on ? b?.phase ?? 1 : 0; if (stage != phase || who != b) { foreach (var r in rocks) { if (r.hp == 0) { r.up = 0; r.go.SetActive(true); } r.hp = 3; r.press = 0; } phase = stage; who = b; } // what was broken stands again with every stage
         if (on && !closed) { Game.sound.Play("stone_crumble", 1, c); Fx.Shake(.2f, .9f); } closed = on; k = Mathf.Clamp01(k + (on ? dt : -dt) / 1.1f); ring.gameObject.SetActive(k > 0); veil.SetActive(k > 0); float e = 1 - Mathf.Pow(1 - k, 3); ring.localPosition = Vector3.down * (H * 1.2f * (1 - e)); mat.SetFloat("_K", e);
         foreach (var r in rocks)
         {
@@ -25,7 +25,12 @@ public class Arena
     }
     /** Keeps the hero inside while the fight lasts. */
     public void Hold(Body b) { if (!closed || b.pos.y < c.y - 4 || b.pos.y > c.y + 20) return; var d = (b.pos - c).Y(0); float l = d.magnitude, m = radius - .3f; if (l <= m || l > m + 5) return; d /= l; b.pos = (c + d * m).Y(b.pos.y); float o = Vector3.Dot(b.vel, d); if (o > 0) b.vel -= d * o; }
-    /** How far the camera may go from p along v without passing the ring of stone. */
+    /** The camera may go through the ring: the stones between it and the hero are not drawn. */
+    public void Open(Vector3 cam, Vector3 hero)
+    {
+        if (k <= 0) return; var d = (hero - cam).Y(0); float l = Mathf.Max(d.sqrMagnitude, .01f); foreach (Transform s in ring) { float t = Mathf.Clamp01(Vector3.Dot((s.position - cam).Y(0), d) / l); bool on = U.Flat(cam + d * t, s.position) > 1.5f && U.Flat(cam, s.position) > 3.5f; if (s.gameObject.activeSelf != on) s.gameObject.SetActive(on); }
+    }
+    /** How far something may go from p along v without passing the ring of stone. */
     public float Room(Vector3 p, Vector3 v, float want)
     {
         if (k <= 0) return want; var o = (p - c).Y(0); var d = v.Y(0); float m = radius - .1f, a = d.sqrMagnitude, b = Vector3.Dot(o, d), q = m * m - o.sqrMagnitude; if (a < 1e-5f || q <= 0) return want; return Mathf.Min(want, (-b + Mathf.Sqrt(b * b + a * q)) / a);

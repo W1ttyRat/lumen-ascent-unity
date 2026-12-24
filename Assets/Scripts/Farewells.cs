@@ -1,0 +1,30 @@
+// What is left behind when a boss has gone: its power leaves the summit, each in its own way. Played by the last shot of every fall in Shots.cs.
+using System; using UnityEngine; using Random = UnityEngine.Random;
+public partial class Cinema
+{
+    /** A light with a tail that flies along a way. Way runs from 0 to 1. */
+    void Comet(float after, float dur, Color c, float size, Func<float, Vector3> way, Action end = null)
+    {
+        int n = Mathf.CeilToInt(dur * 45); for (int i = 0; i <= n; i++) { float k = i / (float)n; Soon(after + dur * k, () => { var p = way(k); Fx.Wisp(p, Vector3.zero, c, 2.8f, size, .32f, 2); Fx.Wisp(p, Random.insideUnitSphere * .8f, c, 2.6f, size * .4f, Random.Range(.6f, 1.3f), 1, .5f); }); } if (end != null) Soon(after + dur, end);
+    }
+    /** Lights over the whole ring that rise or fall. */
+    void Rain(float from, float to, int n, Color c, float y0, float y1, float speed, int look, float size = .16f) { float r = Game.level.arenaRadius * .8f; for (int i = 0; i < n; i++) Soon(Mathf.Lerp(from, to, i / (float)n), () => Fx.Wisp(e.pos + U.Dir(Random.value * U.Tau) * (r * Mathf.Sqrt(Random.value)) + Vector3.up * Random.Range(y0, y1), Vector3.up * speed * Random.Range(.6f, 1.3f), c, 2.4f, size * Random.Range(.7f, 1.4f), Random.Range(1.6f, 3), look, .5f)); }
+    void Farewell()
+    {
+        var c = e.def.color; var g = e.pos; Vector3 Round(float a, float r, float y) => g + U.Dir(a) * r + Vector3.up * y; void B(float t, string k, float y, float scale, Color? tint = null) => Soon(t, () => Fx.Burst(k, g.Up(y), tint ?? c, scale)); void Hear(float t, string k, float v = 1, float r = 1) => Soon(t, () => Snd(k, v, r));
+        Func<float, Vector3> Spiral(float a, float r, float high, float turns = 1.2f) => k => Round(a + k * turns * U.Tau, r * (1 - k * .75f), .4f + high * k * k);
+        switch (e.type)
+        {
+            case "mossking": B(0, "upheaval", 0, 1.6f); Hear(0, "stone_crumble"); Rain(.4f, 3, 90, c, .1f, 1.5f, 1, 2, .2f); for (int i = 0; i < 4; i++) Comet(.5f + i * .2f, 2, c, .5f, Spiral(i * U.Tau / 4, 3, 13)); B(2.6f, "wings", 9, 3); Hear(.6f, "heal", .8f); break; // the forest takes its light back
+            case "jotunn": for (int i = 0; i < 11; i++) { var d = U.Dir(i * U.Tau / 11); Fx.Rise(g + d * 2.6f, 2.2f + Mathf.Sin(i * 5), d * .3f, 1.7f, i * .04f, c, true); } Snd("ice_cast"); for (int i = 0; i < 3; i++) B(1.7f, "ice", 1 + i, 3); B(1.7f, "frost", .4f, 1); Hear(1.7f, "ice_hit"); Rain(0, 3, 150, Color.white, 3, 8, -1.4f, 0, .12f); break; // the ice he slept in breaks, and it snows
+            case "warlord": B(0, "blaze", .1f, 1.6f); B(.8f, "blaze", .1f, 1.9f); B(1.7f, "sunfall", .1f, 2); Hear(0, "fire_cast"); Hear(1.7f, "explosion"); for (int i = 0; i < 6; i++) Comet(1.7f, 1.2f, c, .6f, Spiral(i * U.Tau / 6, 1.6f, 17, .6f)); Rain(.2f, 3, 120, c, .1f, 2, 2, 0); break; // a pyre
+            case "scorpion": for (int i = 0; i < 26; i++) { float k = i / 26f; Soon(k * 2, () => { var p = Round(k * 13, 5 * (1 - k) + .5f, 0); Fx.Burst("dust", p, null, 1.6f); if (U.Chance(.4f)) Fx.Burst("upheaval", p, c, .5f); Fx.Shake(.12f, .15f); }); } Hear(0, "stone_crumble"); Hear(1, "stone_crumble", .8f, .8f); for (int i = 0; i < 5; i++) Comet(2, 1.1f, c, .5f, Spiral(i * U.Tau / 5, 1.4f, 13, .8f)); B(2, "sunfall", .1f, 1.6f); Hear(2, "slam"); break; // the desert swallows her
+            case "nyxar": for (int i = 0; i < 9; i++) { float a = i * U.Tau / 9; Comet(i * .06f, 1.5f, c, .5f, k => Round(a + k * k * 7, 9 * (1 - k * k), 3.5f)); } Hear(0, "nova", .7f, .6f); B(1.5f, "warp", 3.5f, 2); B(1.95f, "starburst", 3.5f, 3); B(1.95f, "sky", 0, 2); Hear(1.95f, "explosion"); Soon(1.95f, () => Fx.Shake(.8f, .7f)); Rain(2, 3.3f, 70, c, 1, 8, -.4f, 1, .22f); break; // the hollow star falls in on itself
+            case "broodmother": Rain(0, 2.6f, 110, new Color(.9f, .92f, 1), 5, 9, -2.6f, 3, .1f); for (int i = 0; i < 9; i++) { var p = Round(i * 2.4f, 2.5f + i * .8f, .3f); Soon(.4f + i * .22f, () => { Fx.Burst("death", p, c, .9f); Fx.Burst("dust", p); Game.sound.Play("enemy_death_small", .6f, p); }); } for (int i = 0; i < 3; i++) Comet(1.6f, 1.6f, c, .5f, Spiral(i * U.Tau / 3, 2, 12)); break; // her threads come down, and her brood dies with her
+            case "kitsune": for (int i = 0; i < 9; i++) { float a = i * U.Tau / 9; int j = i; Comet(.12f * i, 1.5f, c, .55f, k => Round(a + k * 2.5f, 3.4f, .3f + 2.2f * U.Smooth(0, 1, k)), () => Comet(.1f * (8 - j) + .1f, .8f, c, .55f, k => Round(a + 2.5f, 3.4f * (1 - k), 2.5f + 15 * k * k))); Hear(.12f * i, "fire_cast", .35f, 1 + i * .05f); } B(3, "starburst", 15, 3); Hear(3, "nova", .7f); break; // nine tails, nine lights
+            case "medusa": for (int i = 0; i < 8; i++) { var d = U.Dir(i * U.Tau / 8 + .2f); Fx.Rise(g + d * 2.8f, 1.9f + .7f * Mathf.Sin(i * 3), d * .15f, 2.1f, i * .07f, c); } Snd("stone_crumble"); for (int i = 0; i < 8; i++) { var p = Round(i * U.Tau / 8 + .2f, 2.8f, 1); Soon(2 + i * .04f, () => Fx.Burst("stone", p, null, 1.4f)); } Hear(2, "stone_crumble"); B(2, "dawnlight", .1f, 1.2f); Rain(2, 3.3f, 80, c, .3f, 3, 1.2f, 2, .18f); break; // those she turned to stone are free
+            case "archmage": for (int i = 0; i < 6; i++) { float a = i * U.Tau / 6; Fx.Mark(2, Round(a, 4, .05f), 1.2f, 3, c, 1.4f, i * .1f); Comet(.6f + i * .12f, 1.6f, c, .5f, k => Round(a + k * 3, 4 * (1 - k * .8f), 12 * k * k)); } B(0, "sky", 0, 1.6f); Hear(0, "aegis", .8f); B(2.6f, "starburst", 11, 3); Hear(2.6f, "nova"); Rain(0, 3.2f, 150, new Color(.55f, .75f, 1), 0, 1, 4.5f, 3, .07f); break; // the water that drowned her rises back into the sky
+            default: B(0, "sunfall", .1f, 2.6f); B(1.2f, "starburst", 4, 4); B(2.2f, "dawnlight", .1f, 3, new Color(1, .82f, .5f)); Hear(0, "explosion"); Hear(1.2f, "nova"); Hear(2.2f, "aegis"); Soon(0, () => Fx.Shake(1, 1.2f)); var three = new[] { new Color(1, .35f, .1f), new Color(.16f, 1, .85f), c }; for (int i = 0; i < 9; i++) Comet(.2f + i * .1f, 2.2f, three[i % 3], .8f, Spiral(i * U.Tau / 9, 6, 24, 1.6f)); Rain(1.5f, 3.4f, 140, new Color(1, .85f, .55f), .2f, 6, 1, 0); break; // everything it had swallowed flies free
+        }
+    }
+}
