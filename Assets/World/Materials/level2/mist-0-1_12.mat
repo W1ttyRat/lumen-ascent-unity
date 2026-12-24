@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: mist-0-1_12
+  m_Name: mist|0|1_12
   m_Shader: {fileID: 4800000, guid: 39bbe49bdff555c4dbbbe3b8bfa1a54a, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0

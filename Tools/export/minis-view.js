@@ -1,0 +1,18 @@
+// Runs inside headless Chromium for minis.mjs: stands one mini-boss next to the hero, lights it and leaves the camera to the caller.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'; import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'; import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'; import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { createTextures } from '@game/textures.js'; import { createHero } from '@game/hero.js'; import { minis } from './minis.js';
+const W = innerWidth, H = innerHeight, renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(W, H); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; document.body.appendChild(renderer.domElement);
+const G = { renderer, settings: { quality: 'high' } }; G.tex = createTextures(renderer); G.tex.setSize(512);
+const LOOK = { barrowstag: [0x0d1a16, 0xbfe8d0, 0x35ffb0], keepbearer: [0x16222f, 0xdcecff, 0x4aa8ff], crucible: [0x1a0d08, 0xffd9b0, 0xff5a1a], entombed: [0x1c150c, 0xffe2b0, 0x30e0b0], orrery: [0x0b0a1c, 0xd8d0ff, 0x7a50ff], hundredfold: [0x140a0c, 0xffdcc0, 0xff6a30], thunderdrum: [0x0c1118, 0xffe6d0, 0x50a8ff], unfinished: [0x16170f, 0xfff0d8, 0xffc060], inkmaw: [0x0a1016, 0xd8e4ff, 0x7a60ff], stormroc: [0x10151d, 0xe6eeff, 0x60a8ff] };
+const env = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; let S = null;
+window.show = (type) => {
+  const [bg, key, rim] = LOOK[type] || [0x14161c, 0xffffff, 0x88aaff], scene = new THREE.Scene(); scene.background = new THREE.Color(bg); scene.fog = new THREE.Fog(bg, 16, 40); scene.environment = env; scene.environmentIntensity = 0.3;
+  const k = new THREE.DirectionalLight(key, 2.6), r = new THREE.DirectionalLight(rim, 3), f = new THREE.DirectionalLight(key, 0.7); k.position.set(5, 9, 7); r.position.set(-6, 6, -8); f.position.set(-7, 3, 6); k.castShadow = true; k.shadow.mapSize.set(2048, 2048); Object.assign(k.shadow.camera, { left: -8, right: 8, top: 8, bottom: -8 }); k.shadow.bias = -0.0005; k.shadow.normalBias = 0.03;
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(40, 64).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: new THREE.Color(bg).lerp(new THREE.Color(0x1a1a1c), 0.65), roughness: 0.95 })); floor.receiveShadow = true; const m = minis[type](G), hero = createHero(G); hero.object.position.set(-2.9, 0, 1.6); hero.object.rotation.y = 0.5; scene.add(k, r, f, floor, m.object, hero.object);
+  const camera = new THREE.PerspectiveCamera(32, W / H, 0.1, 100), c = new EffectComposer(renderer); c.addPass(new RenderPass(scene, camera)); c.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.3, 0.45, 1)); c.addPass(new OutputPass()); S = { m, hero, camera, c }; return m.tris;
+};
+/** clip: move and how far through it; yaw, pitch and distance of the camera, height it looks at */
+window.shot = (clip, at, yaw, pitch, dist, y) => { const { m, hero, camera, c } = S; if (clip) { m.play(clip, 2); for (let t = 0; t < at * 2; t += 0.04) m.update(0.04); } else for (let i = 0; i < 40; i++) m.update(0.05); hero.update(0.1); const a = yaw * Math.PI / 180, p = pitch * Math.PI / 180; camera.position.set(Math.sin(a) * Math.cos(p) * dist, y + Math.sin(p) * dist, Math.cos(a) * Math.cos(p) * dist); camera.lookAt(0, y, 0); c.render(); for (let i = 0; i < 120; i++) m.update(0.05); };
+window.READY = true;

@@ -12,6 +12,7 @@ import { createVfx } from '@game/vfx.js';
 import { createAudio, renderSound, renderLoop } from '@game/audio.js';
 import { renderBossSample, renderBossTheme } from '@game/bossmusic.js';
 import { createHero, classes } from '@game/hero.js'; import { createRegalia } from '@game/regalia.js';
+import { minis } from './minis.js';
 import { createLevel as level1 } from '@game/levels/level1.js';
 import { createLevel as level2 } from '@game/levels/level2.js';
 import { createLevel as level3 } from '@game/levels/level3.js';
@@ -254,7 +255,7 @@ async function exportAudio() {
   if (want('props')) { G.scene.remove(level.group); const world = createWorld(G), arena = createArena(G); G.rpg = { restock: nop }; world.load(level); arena.load(level); await (WORLD > 1 ? exportOwnProps : exportProps)(G, level, world, arena); }
   if (want('hero')) await exportHero(G);
   if (want('classes')) await exportClasses(G);
-  for (const t of ['goblin', 'archer', 'brute', 'mossking']) if (want(t)) await exportFoe(G, t, forest[t]); for (const [set, names] of [[frost, ['wolf', 'wraith', 'frostguard', 'jotunn']], [ember, ['imp', 'hellhound', 'alphahound', 'emberknight', 'warlord']]]) for (const t of names) if (want(t) && only && set[t]) await exportFoe(G, t, set[t]); for (const set of [desert, astral, brood, fox, gorgon, arcane, dragon]) for (const t in set) if (only && want(t) && t !== 'mimic') await exportFoe(G, t, set[t]); if (want('mimic')) await exportFoe(G, 'mimic', brood.mimic);
+  for (const t of ['goblin', 'archer', 'brute', 'mossking']) if (want(t)) await exportFoe(G, t, forest[t]); for (const [set, names] of [[frost, ['wolf', 'wraith', 'frostguard', 'jotunn']], [ember, ['imp', 'hellhound', 'alphahound', 'emberknight', 'warlord']]]) for (const t of names) if (want(t) && only && set[t]) await exportFoe(G, t, set[t]); for (const set of [desert, astral, brood, fox, gorgon, arcane, dragon]) for (const t in set) if (only && want(t) && t !== 'mimic') await exportFoe(G, t, set[t]); if (want('mimic')) await exportFoe(G, 'mimic', brood.mimic); for (const t in minis) if (only && want(t)) await exportFoe(G, t, minis[t]);
   if (want('regalia')) await exportRegalia(); if (want('fx')) await exportFx(G); if (want('audio')) await exportAudio(); if (only && want('audio2')) await exportAudio2(); if (only && want('audio3')) await exportAudio3();
   window.READY = true;
 })().catch((e) => { console.error('EXPORT FAILED ' + e.stack); window.READY = 'failed'; });

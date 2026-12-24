@@ -29,7 +29,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Crack:
-        m_Texture: {fileID: 2800000, guid: 04af4ec51a844a949a722b6be0c95b02, type: 3}
+        m_Texture: {fileID: 2800000, guid: d58628cb5b14b134d97e360820f5705a, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _MainTex:

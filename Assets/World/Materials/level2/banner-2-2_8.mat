@@ -7,7 +7,7 @@ Material:
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_Name: banner-2-2_8
+  m_Name: banner|2|2_8
   m_Shader: {fileID: 4800000, guid: 25e4a390ce2d5a34381590dff6383665, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0

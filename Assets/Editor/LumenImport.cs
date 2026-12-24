@@ -71,7 +71,7 @@ public static class LumenImport
         Scenes(); AssetDatabase.SaveAssets(); Debug.Log("LUMEN IMPORT DONE");
     }
 
-    static readonly string[][] Rigs = { new[] { "hero", "foe-goblin", "foe-archer", "foe-brute", "foe-mossking", "foe-mimic" }, new[] { "foe-wolf", "foe-wraith", "foe-frostguard", "foe-jotunn" }, new[] { "foe-imp", "foe-hellhound", "foe-emberknight", "foe-warlord" }, new[] { "foe-scarab", "foe-acolyte", "foe-jackal", "foe-scorpion" }, new[] { "foe-voidling", "foe-stalker", "foe-riftknight", "foe-nyxar" }, new[] { "foe-spiderling", "foe-hornet", "foe-mantis", "foe-broodmother" }, new[] { "foe-fox", "foe-twintail", "foe-foxwisp", "foe-foxblade", "foe-kitsune" }, new[] { "foe-viper", "foe-gorgon", "foe-sentinel", "foe-medusa" }, new[] { "foe-apprentice", "foe-tome", "foe-golem", "foe-archmage" }, new[] { "foe-dragon", "foe-hydra", "foe-unbound" } };
+    static readonly string[][] Rigs = { new[] { "hero", "foe-goblin", "foe-archer", "foe-brute", "foe-mossking", "foe-mimic", "foe-barrowstag" }, new[] { "foe-wolf", "foe-wraith", "foe-frostguard", "foe-jotunn", "foe-keepbearer" }, new[] { "foe-imp", "foe-hellhound", "foe-emberknight", "foe-warlord", "foe-crucible" }, new[] { "foe-scarab", "foe-acolyte", "foe-jackal", "foe-scorpion", "foe-entombed" }, new[] { "foe-voidling", "foe-stalker", "foe-riftknight", "foe-nyxar", "foe-orrery" }, new[] { "foe-spiderling", "foe-hornet", "foe-mantis", "foe-broodmother", "foe-hundredfold" }, new[] { "foe-fox", "foe-twintail", "foe-foxwisp", "foe-foxblade", "foe-kitsune", "foe-thunderdrum" }, new[] { "foe-viper", "foe-gorgon", "foe-sentinel", "foe-medusa", "foe-unfinished" }, new[] { "foe-apprentice", "foe-tome", "foe-golem", "foe-archmage", "foe-inkmaw" }, new[] { "foe-dragon", "foe-hydra", "foe-unbound", "foe-stormroc" } };
     /** Effects, sounds and the interface's panel: the parts that do not touch the scene. */
     [MenuItem("Lumen/Import effects and sounds")] public static void Effects()
     {
@@ -82,8 +82,8 @@ public static class LumenImport
         var p = AssetDatabase.LoadAssetAtPath<PanelSettings>(ui + "Panel.asset"); if (!p) { p = ScriptableObject.CreateInstance<PanelSettings>(); AssetDatabase.CreateAsset(p, ui + "Panel.asset"); } p.themeStyleSheet = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ui + "Theme.tss"); p.scaleMode = PanelScaleMode.ScaleWithScreenSize; p.referenceResolution = new Vector2Int(1600, 900); p.screenMatchMode = PanelScreenMatchMode.Expand; EditorUtility.SetDirty(p); AssetDatabase.SaveAssets(); Debug.Log("LUMEN EFFECTS DONE");
     }
 
-    /** Every enemy of the worlds named with -worlds, after a change to their models or moves. */
-    [MenuItem("Lumen/Import enemies")] public static void Foes() { foreach (int w in Worlds()) foreach (var r in Rigs[w - 1]) if (r != "hero") Rig(r); AssetDatabase.SaveAssets(); Debug.Log("LUMEN FOES DONE"); }
+    /** Every enemy of the worlds named with -worlds, or just those named with -only, after a change to their models or moves. */
+    [MenuItem("Lumen/Import enemies")] public static void Foes() { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-only"); foreach (int w in Worlds()) foreach (var r in Rigs[w - 1]) if (r != "hero" && (i < 0 || a[i + 1].Split(',').Contains(r[4..]))) Rig(r); AssetDatabase.SaveAssets(); Debug.Log("LUMEN FOES DONE"); }
 
     /** Clothes and moves of the classes, from Tools/export/classes.js. */
     [MenuItem("Lumen/Import classes")] public static void Classes() { const string at = Out + "/Resources/classes.asset"; AssetDatabase.DeleteAsset(at); Rig("classes"); foreach (var m in meshes) AssetDatabase.AddObjectToAsset(m, at); AssetDatabase.SaveAssets(); Debug.Log("LUMEN CLASSES DONE"); }
@@ -196,7 +196,7 @@ public static class LumenImport
         LevelData.Spot S(SpotJ s) => new() { pos = V(s.pos), yaw = s.yaw * Mathf.Rad2Deg, radius = s.radius, tier = s.tier };
         d.title = j.name; d.subtitle = j.subtitle; d.solids = j.colliders.Select(c => new LevelData.Solid { box = c.type == "box", center = V(c.center), half = c.type == "box" ? new Vector3(Mathf.Abs(c.half[0]), c.half[1], c.half[2]) : new Vector3(c.radius, c.halfH, c.radius), radius = c.radius, yaw = c.yaw, surface = c.surface }).ToArray();
         d.climbs = j.climbs.Select(c => new LevelData.Climb { center = V(c.center), normal = V(c.normal), width = c.width, height = c.height }).ToArray(); d.spawns = j.spawns.Select(s => new LevelData.Spawn { type = s.type, pos = V(s.pos), level = s.level, patrol = s.patrol }).ToArray();
-        d.start = S(j.spawn); d.merchant = S(j.merchant); d.chests = j.chests.Select(S).ToArray(); d.checkpoints = j.checkpoints.Select(S).ToArray(); d.potions = j.potions.Select(s => V(s.pos)).ToArray(); d.path = j.path.Select(s => V(s.pos)).ToArray(); d.loot = (j.flatLoot ?? new Flat[0]).Select(f => new Vector3(-f.v[0], f.v[1], f.v[2])).ToArray();
+        d.start = S(j.spawn); d.merchant = S(j.merchant); d.chests = j.chests.Select(S).ToArray(); d.checkpoints = j.checkpoints.Select(S).ToArray(); d.potions = j.potions.Select(s => V(s.pos)).ToArray(); d.path = j.path.Select(s => V(s.pos)).ToArray(); d.loot = (j.flatLoot ?? new Flat[0]).Select(f => V(f.v)).ToArray();
         d.bounds = new Vector4(j.bounds.minX, j.bounds.maxX, j.bounds.minZ, j.bounds.maxZ); d.killY = j.killY; d.bossType = j.boss.type; d.bossPos = V(j.boss.pos); d.bossLevel = j.boss.level; d.bossTrigger = V(j.boss.trigger.center); d.triggerRadius = j.boss.trigger.radius; d.arena = V(j.boss.arena.center); d.arenaRadius = j.boss.arena.radius;
         d.hermit = V(p.hermit); d.hermitNear = V(p.hermitHere); d.petals = (p.flatMarks ?? new Flat[0]).Select(f => V(f.v)).ToArray(); d.rocks = p.rocks.Select(r => V(r.pos)).ToArray(); d.rockYaws = p.rocks.Select(r => r.yaw * Mathf.Rad2Deg).ToArray(); 
         d.music = j.music; if (!string.IsNullOrEmpty(j.summit)) d.summit = j.summit; d.movers = (j.movers ?? new MoverJ[0]).Select(m => new LevelData.Mover { solid = m.index, period = m.period, track = Enumerable.Range(0, m.track.Length / 3).Select(i => new Vector3(m.track[i * 3], m.track[i * 3 + 1], m.track[i * 3 + 2])).ToArray() }).ToArray();
@@ -232,9 +232,10 @@ public static class LumenImport
         GraphicsSettings.defaultRenderPipeline = urp; int q = QualitySettings.GetQualityLevel(); for (int i = 0; i < QualitySettings.names.Length; i++) { QualitySettings.SetQualityLevel(i, false); QualitySettings.renderPipeline = urp; } QualitySettings.SetQualityLevel(q, false); PlayerSettings.colorSpace = ColorSpace.Linear;
     }
 
-    static readonly HashSet<string> Grass = new() { "part13", "part14" };
+    static readonly string[] Lawn = { "part13", "part14" }; // of the first world: other worlds use the same names for other things
     static void Scene(int w, LevelData level)
     {
+        bool Grass(string name) => w == 1 && Lawn.Contains(name);
         Load("level" + Tag(w)); var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); var world = new GameObject("World"); var field = new GameObject("Trees, grass and stones"); field.transform.SetParent(world.transform); var movers = new GameObject("Movers"); movers.transform.SetParent(world.transform); var scenery = w > 3 ? world.AddComponent<Scenery>() : null; if (level.movers.Length > 0) movers.transform.position = level.movers[0].track[0]; Mesh low = w == 2 ? meshes[B.nodes.First(n => n.name == "part33").mesh] : null; var kinds = new List<InstanceField.Kind>(); InstanceField.Kind last = null; int num = 0;
         foreach (var n in B.nodes)
         {
@@ -246,10 +247,10 @@ public static class LumenImport
             }
             if (n.name.EndsWith("_mid")) { last.mid = meshes[n.mesh]; continue; }
             foreach (var m in mm) { m.EnableKeyword("_INSTANCED"); EditorUtility.SetDirty(m); }
-            var data = ScriptableObject.CreateInstance<InstanceData>(); data.values = F(n.instanceOffset, n.instances * 20); if (n.name == "part33" && w == 2) data.values = data.values[(330 * 20)..]; float fade = mm[0].HasProperty("_Fade") ? mm[0].GetFloat("_Fade") : 0; if (Grass.Contains(n.name)) data.values = Thicken(data.values, level, 3);
-            last = new InstanceField.Kind { name = n.name, near = meshes[n.mesh], materials = mm, data = Asset(data, $"Instances/{(w > 1 ? "w" + w : "")}{n.name}_{num++}.asset"), cast = n.cast, range = fade, chunk = n.name.StartsWith("tree") ? 16 : Grass.Contains(n.name) ? 20 : 34 }; kinds.Add(last); if (n.name.StartsWith("far_part")) { last.chunk = 16; last.mid = Scaled(low, new[] { 1, 8.5f / 11.5f, 15 / 11.5f, .4f }[int.Parse(n.name[8..]) - 29]); }
+            var data = ScriptableObject.CreateInstance<InstanceData>(); data.values = F(n.instanceOffset, n.instances * 20); if (n.name == "part33" && w == 2) data.values = data.values[(330 * 20)..]; float fade = mm[0].HasProperty("_Fade") ? mm[0].GetFloat("_Fade") : 0; if (Grass(n.name)) data.values = Thicken(data.values, level, 3);
+            last = new InstanceField.Kind { name = n.name, near = meshes[n.mesh], materials = mm, data = Asset(data, $"Instances/{(w > 1 ? "w" + w : "")}{n.name}_{num++}.asset"), cast = n.cast, range = fade, chunk = n.name.StartsWith("tree") ? 16 : Grass(n.name) ? 20 : 34 }; kinds.Add(last); if (n.name.StartsWith("far_part")) { last.chunk = 16; last.mid = Scaled(low, new[] { 1, 8.5f / 11.5f, 15 / 11.5f, .4f }[int.Parse(n.name[8..]) - 29]); }
         }
-        field.AddComponent<InstanceField>().kinds = kinds.ToArray();
+        field.AddComponent<InstanceField>().kinds = kinds.ToArray(); if (w == 2) for (int i = 0; i < level.climbs.Length; i++) { var g = new GameObject("Wall cap " + i) { isStatic = true }; g.transform.SetParent(world.transform); g.AddComponent<MeshFilter>().sharedMesh = Asset(Cap(level.climbs[i]), $"Meshes/{set}/cap{i}.asset"); g.AddComponent<MeshRenderer>().sharedMaterial = mats[B.nodes.First(n => n.name.StartsWith("snow|")).materials[0]]; }
         var lj = JsonUtility.FromJson<LevelJ>(Fix(File.ReadAllText($"{In}level-data{Tag(w)}.json"))); var e = lj.env; var sky = new Material(Shader.Find("Lumen/Sky")); sky.SetTexture("tNoise", AssetDatabase.LoadAssetAtPath<Texture2D>(Out + "/Textures/skynoise.linear.repeat.png"));
         var sun = new GameObject("Sun").AddComponent<Light>(); sun.type = LightType.Directional; sun.shadows = LightShadows.Soft; sun.transform.forward = -V(e.sunDir); var st = new GameObject("Stage").AddComponent<Stage>(); st.sun = sun; st.ambient = e.ambient;
         if (w == 1)
@@ -269,6 +270,17 @@ public static class LumenImport
         Fx<Tonemapping>().mode.value = TonemappingMode.ACES; var bl = Fx<Bloom>(); bl.intensity.value = .45f; bl.threshold.value = 1; bl.scatter.value = .65f; var ca = Fx<ColorAdjustments>(); ca.postExposure.value = .8f; ca.saturation.value = 10; ca.contrast.value = 0; ca.colorFilter.value = new Color(.97f, 1, .97f); var vg = Fx<Vignette>(); vg.intensity.value = .22f; vg.smoothness.value = .5f; if (w > 1) { bl.intensity.value = e.bloom.strength; bl.scatter.value = e.bloom.radius; ca.postExposure.value = .8f + Mathf.Log(e.exposure, 2); ca.saturation.value = (e.grade.saturation - 1) * 100; ca.contrast.value = (e.grade.contrast - 1) * 60; ca.colorFilter.value = w == 2 ? new Color(.92f, .95f, 1) : Color.white; vg.intensity.value = e.grade.vignette * .9f; } var vol = new GameObject("Look").AddComponent<Volume>(); vol.isGlobal = true; vol.sharedProfile = prof;
         var game = new GameObject("Game"); var type = Type.GetType("Game, Assembly-CSharp"); if (type != null) { var g = game.AddComponent(type); var so = new SerializedObject(g); so.FindProperty("levelData").objectReferenceValue = AssetDatabase.LoadAssetAtPath<LevelData>($"{Out}/Level{w}.asset"); so.FindProperty("levelData").serializedObject.ApplyModifiedPropertiesWithoutUndo(); so.FindProperty("stage").objectReferenceValue = st; so.ApplyModifiedPropertiesWithoutUndo(); }
         Directory.CreateDirectory("Assets/Scenes"); EditorSceneManager.SaveScene(scene, $"Assets/Scenes/{SceneNames[w - 1]}.unity");
+    }
+    /** Packed snow over the top of an ice wall: the ice is only a front, and behind its lip was a gap down to the ground. */
+    static Mesh Cap(LevelData.Climb c)
+    {
+        const int nu = 24, nq = 12; float half = c.width / 2 + 1.7f; var side = new Vector3(c.normal.z, 0, -c.normal.x); var v = new List<Vector3>(); var t = new List<int>();
+        for (int j = 0; j <= nq; j++) for (int i = 0; i <= nu; i++)
+        {
+            float u = (i / (float)nu - .5f) * 2 * half, q = -.35f - 3.75f * j / nq + .3f * (Mathf.PerlinNoise(u * .9f + 40, c.center.y) - .5f) * (j == 0 ? 1 : 0); var p = c.center + side * u + c.normal * q; bool rim = j == 0 || j == nq;
+            v.Add(p.Up(c.height + (rim ? j == 0 ? -.12f : -.9f : .03f + .09f * Mathf.PerlinNoise(p.x * .8f + 90, p.z * .8f + 90)))); if (i < nu && j < nq) { int a = j * (nu + 1) + i, b = a + nu + 1; t.AddRange(new[] { a, a + 1, b, a + 1, b + 1, b }); }
+        }
+        var m = new Mesh { name = "cap", vertices = v.ToArray(), triangles = t.ToArray(), colors = Enumerable.Repeat(new Color(.74f, .82f, 1), v.Count).ToArray() }; m.RecalculateNormals(); if (m.normals[nu * 5].y < 0) { t.Reverse(); m.triangles = t.ToArray(); m.RecalculateNormals(); } m.RecalculateBounds(); return m;
     }
     static Mesh Scaled(Mesh m, float k) { if (k == 1) return m; var c = UnityEngine.Object.Instantiate(m); c.name = $"{m.name}_x{k:0.00}"; c.vertices = m.vertices.Select(v => v * k).ToArray(); c.RecalculateBounds(); return Asset(c, $"Meshes/{set}/{c.name}.asset"); }
     static Color Hex(int h) => new(((h >> 16) & 255) / 255f, ((h >> 8) & 255) / 255f, (h & 255) / 255f, 1);

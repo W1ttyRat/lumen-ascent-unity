@@ -28,9 +28,11 @@ Material:
     m_Floats:
     - _Glow: 0
     - _Metal: 0
+    - _Rainbow: 0
     - _Rough: 1
     m_Colors:
     - _Color: {r: 0, g: 0, b: 0, a: 1}
     - _Emission: {r: 2.3, g: 0.42, b: 0.06, a: 1}
+    - _Own: {r: 0, g: 0, b: 0, a: 0}
   m_BuildTextureStacks: []
   m_AllowLocking: 1
