@@ -4,7 +4,7 @@ Shader "Lumen/World"
     Properties
     {
         _Color("Color", Color) = (1,1,1,1) [HDR] _Emission("Emission", Color) = (0,0,0,0)
-        _TxScale("Scales", Vector) = (0.3,0.3,0.3,0.31) _TxK("Normal, top, macro, sharpness", Vector) = (1,0.5,0.42,5) _TxK2("Slope start, end, wet, ao", Vector) = (0.82,0.6,0,1) _Heat("Cracks, lava light, metal, rough", Vector) = (0,1,0,1)
+        _TxScale("Scales", Vector) = (0.3,0.3,0.3,0.31) _TxK("Normal, top, macro, sharpness", Vector) = (1,0.5,0.42,5) _TxK2("Slope start, end, wet, ao", Vector) = (0.82,0.6,0,1) _Heat("Cracks, lava light, metal, rough", Vector) = (0,1,0,1) _Shift("How far it has moved", Vector) = (0,0,0,0)
         txA0("Base", 2D) = "white" {} txN0("Base normal", 2D) = "bump" {} txA1("Top or slope", 2D) = "white" {} txN1("Top or slope normal", 2D) = "bump" {} txA2("Extra", 2D) = "white" {} txN2("Extra normal", 2D) = "bump" {}
     }
     SubShader

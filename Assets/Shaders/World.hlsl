@@ -1,6 +1,6 @@
 // The surface of rock, ground and masonry, shared by every pass of World.shader. _HEAT adds the light of the lava and glowing cracks (world 3).
 TEXTURE2D(txA0); TEXTURE2D(txN0); TEXTURE2D(txA1); TEXTURE2D(txN1); TEXTURE2D(txA2); TEXTURE2D(txN2); SAMPLER(sampler_trilinear_repeat_aniso8);
-CBUFFER_START(UnityPerMaterial) float4 _Color, _Emission, _TxScale, _TxK, _TxK2, _Heat; CBUFFER_END
+CBUFFER_START(UnityPerMaterial) float4 _Color, _Emission, _TxScale, _TxK, _TxK2, _Heat, _Shift; CBUFFER_END
 TEXTURE2D(_LavaMap); SAMPLER(sampler_LavaMap); TEXTURE2D(_HeatNoise); SAMPLER(sampler_HeatNoise);
 struct TxL { float4 a; float3 g; float2 ra; };
 #define TXARG Texture2D A, Texture2D N
@@ -31,7 +31,7 @@ void Bend(inout float3 p, inout float3 n, float3 o, Attributes v, float4x4 m) {}
 void Paint(Varyings i, bool front, inout Surf s)
 {
     #if defined(PASS_FORWARD) || defined(PASS_NORMALS)
-    float3 P = Flip(i.ws), N = Flip(s.normal) * (front ? 1 : -1), dx = ddx(P), dy = ddy(P), w = max(abs(N) - .12, 0); w = pow(w, _TxK.w); w /= max(w.x + w.y + w.z, 1e-5);
+    float3 P = Flip(i.ws - _Shift.xyz), N = Flip(s.normal) * (front ? 1 : -1), dx = ddx(P), dy = ddy(P), w = max(abs(N) - .12, 0); w = pow(w, _TxK.w); w /= max(w.x + w.y + w.z, 1e-5);
     float dist = length(i.ws - _WorldSpaceCameraPos), m1 = n3(P * .11), m2 = n3(P * .43 + 7), m3 = n3(P * .029 + 3), mac = m1 * .5 + m2 * .25 + m3 * .45 - .6, far = smoothstep(14, 60, dist) * .8; TxL r;
     #if defined(_TERRAIN)
     float mask = i.a.x, mx = clamp(smoothstep(.38, .62, m2 * .5 + m1 * .5) * .55 + far * .5, 0, .9); r = txGround(txA0, txN0, P, dx, dy, _TxScale.x, mx);

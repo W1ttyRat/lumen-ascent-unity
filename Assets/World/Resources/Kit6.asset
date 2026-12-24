@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7a28cfa2f29ff594b874bc11494cff34, type: 3}
+  m_Name: Kit6
+  m_EditorClassIdentifier: Assembly-CSharp::PropLibrary
+  props:
+  - name: wall
+    mesh: {fileID: 0}
+    material: {fileID: 2100000, guid: 490964160c506634583ee6ee25c3c76a, type: 2}
+  - name: floor
+    mesh: {fileID: 0}
+    material: {fileID: 2100000, guid: 2a401dea9759d614d8f3c7bdcc308af6, type: 2}
+  - name: trim
+    mesh: {fileID: 0}
+    material: {fileID: 2100000, guid: c4d0bff8d3bb48640bdd7928c86ae1c3, type: 2}
+  - name: dark
+    mesh: {fileID: 0}
+    material: {fileID: 2100000, guid: 618f818303a49db4481951734e4f70e4, type: 2}
+  - name: accent
+    mesh: {fileID: 0}
+    material: {fileID: 2100000, guid: bf36b7591c0617a4597b4c15cc3474d4, type: 2}
+  - name: soft
+    mesh: {fileID: 0}
+    material: {fileID: 2100000, guid: f67e6ef84157b674b8ae42057daf77c5, type: 2}
+  - name: wood
+    mesh: {fileID: 0}
+    material: {fileID: 2100000, guid: 2160494875b98374fac75a82ea4e5032, type: 2}
+  - name: metal
+    mesh: {fileID: 0}
+    material: {fileID: 2100000, guid: dc2c7ffd8115f1945a6cf5045168ba62, type: 2}
+  - name: mirror
+    mesh: {fileID: 0}
+    material: {fileID: 2100000, guid: b6475ce76cd91ed489930f62ea6c11ac, type: 2}
+  - name: glow
+    mesh: {fileID: 0}
+    material: {fileID: 2100000, guid: a5087f7dd2c0ad6489e4d71aa8277ff8, type: 2}
+  - name: abyss
+    mesh: {fileID: 0}
+    material: {fileID: 2100000, guid: 314d9cd34b923244b8b8285ebf392d2d, type: 2}
+  textures: []
