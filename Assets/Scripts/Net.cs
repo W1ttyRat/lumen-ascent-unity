@@ -6,7 +6,7 @@ public static partial class Net
     enum M : byte { Hello, Welcome, Refuse, Players, Travel, Ready, Burst, Sound, Warn, WarnOff, Shot, ShotEnd, Shake, Text, Bolt, Move, Look, Quest, Boon, Blade, Parry, Raise, Reset, Round, Foe, Gone, Act, Killed, Spike, Spill, Wave, Judge, Spare, Arm, Rush, Rock, Scene, Votes, Cut, Mimics, Taken, Lay, Gift, Hit, Status, Taunt, Finish, Struck, Vote, Claim, Drop, Give }
     /** One player of the party. The host has a line to everyone, the others only to the host. */
     public class Peer { public byte id; public string name = "Traveller"; public NetworkConnection line; public bool wired, joined, ready; public float age, closing; public readonly Queue<byte[]> queue = new(); public Friend hero; public byte[] look; }
-    const int Version = 7, Packet = 1100; public const int MaxPlayers = 4; const float Beat = 1 / 30f; public const float Glide = .045f; // Glide: how long a friend's screen takes to reach the newest place
+    const int Version = 8, Packet = 1100; public const int MaxPlayers = 4; const float Beat = 1 / 30f; public const float Glide = .045f; // Glide: how long a friend's screen takes to reach the newest place
 
     public static bool Host, Client; public static bool On => Host || Client; public static float Clock; public static byte Me; public static readonly List<Peer> peers = new();
     /** While true, everything seen and heard on this machine is passed on to the friends. */

@@ -23,9 +23,9 @@ public static class Practice
     /** The world stands: the hero goes into the ring. */
     public static void Start() { step = 0; turn = false; target = partner = null; Place(); Set(); }
     static void Place() { P.Spawn(Game.level.Gate, U.Yaw(Game.level.arena - Game.level.Gate)); P.Restore(); }
-    static void Set()
+    static void Set(int had = 0)
     {
-        n = 0; cast.Clear(); var F = Game.foes; bool fight = Now?.fight ?? true, still = !(Now?.fight ?? false); if (!still && target != null) { F.Remove(target); target = null; } if (!fight && partner != null) { F.Remove(partner); partner = null; }
+        n = had; if (had == 0) cast.Clear(); var F = Game.foes; bool fight = Now?.fight ?? true, still = !(Now?.fight ?? false); if (!still && target != null) { F.Remove(target); target = null; } if (!fight && partner != null) { F.Remove(partner); partner = null; }
         if (still && target == null) target = F.Train("brute", Game.level.arena, true); if (fight && partner == null) partner = F.Train("goblin", Game.level.arena + U.Right(0) * 4, false);
     }
     public static void Skip() { if (Now == null) return; step++; Set(); } public static void Again() { step = 0; Set(); }
@@ -40,7 +40,7 @@ public static class Practice
         if (turn) { turn = false; Skip(); } // not at once: the partner may be in the middle of a blow
         if (step > Course.Length) step = Course.Length; if (!P.alive) { if ((down += dt) > 1.6f) { down = 0; Place(); Game.I.Raised(); } return; } // nobody dies here for long
         if (target != null && (target.barT < 3 || target.hp < target.maxHp * .4f)) target.hp = target.maxHp; if (partner != null && !Done && partner.hp < partner.maxHp * .5f) partner.hp = partner.maxHp;
-        if (Done && partner is not { alive: true } && (back += dt) > 3) { back = 0; partner = Game.foes.Train("goblin", Game.level.arena + U.Right(0) * 4, false); }
+        bool spar = Now?.fight ?? true, gone = spar ? partner is not { alive: true } : target is not { alive: true }; back = gone ? back + dt : 0; if (back > (Done ? 3 : 1.2f)) { back = 0; if (spar) partner = null; else target = null; Set(n); } // somebody struck down is replaced, or there would be nothing left to dodge
         if (!Done) { P.hp = Mathf.Max(P.hp, P.maxHp * .4f); if (Now.what is "cast" or "aim") { P.energy = P.maxEnergy; foreach (var a in Game.rpg.cls.abilities) if (P.cd.TryGetValue(a.id, out float t)) P.cd[a.id] = Mathf.Min(t, 1.5f); } }
     }
 }
@@ -48,5 +48,5 @@ public static class Practice
 public partial class Foes
 {
     /** Somebody to practise on: a still target, or one that fights. */
-    public Foe Train(string type, Vector3 p, bool still) { var e = Make(type, p, Game.rpg.level, 0, true); e.still = still; e.yaw = U.Yaw(Game.player.pos - p); e.Settle(); e.hp = e.maxHp *= still ? 8 : 1; Fx.Burst("magic", e.Mid, null, 1.5f); if (!still) Set(e, "chase"); return e; }
+    public Foe Train(string type, Vector3 p, bool still) { var e = Make(type, p, Game.rpg.level, 0, true); e.still = still; e.yaw = U.Yaw(Game.player.pos - p); e.Settle(); e.hp = e.maxHp *= still ? 8 : Practice.Done ? 1 : 12; Fx.Burst("magic", e.Mid, null, 1.5f); if (!still) Set(e, "chase"); return e; }
 }

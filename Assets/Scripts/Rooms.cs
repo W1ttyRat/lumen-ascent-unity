@@ -25,20 +25,18 @@ public partial class Depths
     void Wall(float a, float b0, float b1, float y0, float y1, bool across)
     {
         void B(string m, float p0, float p1, float q0, float q1, float s0, float s1, bool solid = false) { Vector3 c = across ? V((q0 + q1) / 2, (s0 + s1) / 2, (p0 + p1) / 2) : V((p0 + p1) / 2, (s0 + s1) / 2, (q0 + q1) / 2), h = (across ? V(q1 - q0, s1 - s0, p1 - p0) : V(p1 - p0, s1 - s0, q1 - q0)) / 2; kit.Block(m, c, h); if (solid) kit.Solid(c, h); }
-        B("wall", a - .5f, a + .5f, b0, b1, y0, y1, true); float n = b1 - b0; if (y1 - y0 < 2) { B("trim", a - .6f, a + .6f, b0, b1, y1 - .1f, y1 + .15f); return; } B("trim", a - .68f, a + .68f, b0, b1, y0, y0 + .55f); B("trim", a - .64f, a + .64f, b0, b1, y1 - .4f, y1 + .1f); // plinth and coping
-        for (int i = 0; i < n * (y1 - y0) / 9; i++) { float z = kit.R(b0 + .8f, b1 - .8f), y = kit.R(y0 + 1, y1 - 1), w = kit.R(.35f, .8f), h = kit.R(.18f, .34f), d = kit.R(.53f, .6f); B("wall", a - d, a + d, z - w, z + w, y - h, y + h); } // some stones stand out
-        for (float z = b0 + 3; z < b1 - 2; z += 6) B("trim", a - .85f, a + .85f, z - .4f, z + .4f, y0, y1 - .4f);
+        B("wall", a - .5f, a + .5f, b0, b1, y0, y1, true); Adorn(a, b0, b1, y0, y1, across);
     }
     /** A wall with a doorway in the middle. */
     void Front(float z, float w, float y0, float y1)
     {
-        Wall(z, -w / 2 - 1, -Door2, y0, y1, true); Wall(z, Door2, w / 2 + 1, y0, y1, true); kit.Box("wall", -Door2 - .1f, Door2 + .1f, y0 + Tall, Mathf.Max(y1, y0 + Tall + 1), z - .5f, z + .5f); foreach (int s in new[] { -1, 1 }) { kit.Block("trim", V(s * (Door2 + .1f), y0 + Tall / 2, z), V(.32f, Tall / 2, .72f)); kit.Block("trim", V(s * 1.15f, y0 + Tall - .05f, z), V(1.15f, .3f, .74f), Quaternion.Euler(0, 0, -s * 13)); } kit.Block("accent", V(0, y0 + Tall + .3f, z), V(.4f, .5f, .8f));
+        Wall(z, -w / 2 - 1, -Door2 - .3f, y0, y1, true); Wall(z, Door2 + .3f, w / 2 + 1, y0, y1, true); foreach (int s in new[] { -1, 1 }) kit.Box("wall", Mathf.Min(s * Door2, s * (Door2 + .35f)), Mathf.Max(s * Door2, s * (Door2 + .35f)), y0, y1, z - .5f, z + .5f); kit.Box("wall", -Door2 - .1f, Door2 + .1f, y0 + Tall, Mathf.Max(y1, y0 + Tall + 1), z - .5f, z + .5f); if (y1 - y0 > 12) kit.Block("trim", V(0, y0 + 9, z), V(w / 2, .25f, .7f)); Doorway(z, y0);
     }
     /** Four walls, doors at both ends, the far one higher when the room rises. */
     void Shell(Room r, bool floor = true, float y0 = 0)
     {
-        float w = r.w / 2, top = r.rise + (th.open ? 6.4f : th.wall); if (floor) Floor(-w, w, 0, r.l); foreach (int s in new[] { -1, 1 }) { if (th.open && r.rise == 0) { Wall(s * (w + .5f), 0, r.l, y0, Side, false); Unseen(s * (w + .5f) - .5f, s * (w + .5f) + .5f, 0, 16, 0, r.l); } else { Wall(s * (w + .5f), 0, r.l, y0, r.rise + (th.open ? 1.4f : th.wall), false); if (th.open) Unseen(s * (w + .5f) - .5f, s * (w + .5f) + .5f, 0, r.rise + 16, 0, r.l); } }
-        Front(-.0f + .5f, r.w, 0, th.open ? 6.4f : th.wall); Front(r.l - .5f, r.w, r.rise, top); if (r.rise > 0) kit.Box("wall", -w, w, y0, r.rise - .3f, r.l - 1, r.l); if (th.open) foreach (float z in new[] { .5f, r.l - .5f }) Unseen(-w - 1, w + 1, z < 1 ? 6 : r.rise + 6, r.rise + 16, z - .5f, z + .5f);
+        float w = r.w / 2, top = r.rise + (th.open ? 6.4f : th.wall); if (floor) { Floor(-w, w, 0, r.l); Pave(w, r.l); } Roof(w, 0, r.l, r.rise + th.wall); foreach (int s in new[] { -1, 1 }) { if (th.open && r.rise == 0) { Wall(s * (w + .5f), 0, r.l, y0, Side, false); Unseen(s * (w + .5f) - .5f, s * (w + .5f) + .5f, 0, 16, 0, r.l); } else { Wall(s * (w + .5f), 0, r.l, y0, r.rise + (th.open ? 1.4f : th.wall), false); if (th.open) Unseen(s * (w + .5f) - .5f, s * (w + .5f) + .5f, 0, r.rise + 16, 0, r.l); } }
+        Front(.5f, r.w, 0, th.open ? 6.4f : r.rise + th.wall); Front(r.l - .5f, r.w, r.rise, top); if (r.rise > 0) kit.Box("wall", -w, w, y0, r.rise - .3f, r.l - 1, r.l); if (th.open) foreach (float z in new[] { .5f, r.l - .5f }) Unseen(-w - 1, w + 1, z < 1 ? 6 : r.rise + 6, r.rise + 16, z - .5f, z + .5f);
     }
     class Door { public Solid s; public Transform go; public float k = 1, y; public bool open = true, was = true; }
     /** Bars that come down in a doorway. */
@@ -61,20 +59,20 @@ public partial class Depths
     {
         kit.o = h.o; kit.q = Quaternion.Euler(0, h.d * 90, 0); float H = th.open ? 1.1f : 6, e = h.len, y = h.up; Floor(-2.5f, 2.5f, 0, e - (y > 0 ? 2.4f : 0)); if (y > 0) for (int i = 0; i < 4; i++) { float s = e - 2.4f + i * .6f; kit.Box("trim", -2.5f, 2.5f, -1, (i + 1) * y / 4 - .02f, s, s + .62f); } Floor(-2.5f, 2.5f, e, e + 5, y);
         void W(float a, float b0, float b1, float base0, bool across) { Wall(a, b0, b1, base0 - .5f, base0 + H, across); if (th.open) { if (across) Unseen(b0, b1, base0, base0 + 16, a - .5f, a + .5f); else Unseen(a - .5f, a + .5f, base0, base0 + 16, b0, b1); } }
-        foreach (int s in new[] { -1, 1 }) { W(s * 3, 0, e, y / 2, false); if (h.turn != s) W(s * 3, e, e + 5, y, false); } if (h.turn != 0) W(e + 5.5f, -3.5f, 3.5f, y, true); kit.Torch(V(h.turn > 0 ? -1.9f : 1.9f, h.turn == 0 ? 0 : y, h.turn == 0 ? e / 2 - 1 : e + 4.3f), 5, 12);
+        foreach (int s in new[] { -1, 1 }) { W(s * 3, 0, e, y / 2, false); if (h.turn != s) W(s * 3, e, e + 5, y, false); } if (h.turn != 0) W(e + 5.5f, -3.5f, 3.5f, y, true); Roof(2.5f, 0, e + (y > 0 ? 0 : 5), H + y / 2 - .1f, true); if (y > 0) Roof(2.5f, e, e + 5, y + H - .1f, true); kit.Torch(V(h.turn > 0 ? -1.9f : 1.9f, h.turn == 0 ? 0 : y, h.turn == 0 ? e / 2 - 1 : e + 4.3f), 5, 12);
         cur.nodes.Add(new Node { pos = L(0, 0, 1) }); cur.nodes.Add(new Node { pos = L(0, y, e + 2.5f) }); if (r.id is 4 or 7 || r.kind == "boss") beacons.Add(new LevelData.Spot { pos = L(0, y, e + 1.4f), radius = 3 }); else if (e > 8 && kit.Chance(.6f)) sacks.Add(L(1.8f, 0, e / 2)); if (r.kind == "boss") potions.Add(L(-1.8f, 0, e / 2));
     }
 
     // ---------------------------------------------------------------- the rooms
     void Start(Room r)
     {
-        float w = r.w / 2; Floor(-w, w, 0, r.l); foreach (int s in new[] { -1, 1 }) { Wall(s * (w + .5f), 0, r.l, 0, Side, false); if (th.open) Unseen(s * (w + .5f) - .5f, s * (w + .5f) + .5f, 0, 16, 0, r.l); kit.Column(V(s * 4, 0, 4), .55f, th.open ? 5 : 7.5f); kit.Column(V(s * 4, 0, 9.5f), .55f, th.open ? 5 : 7.5f); }
+        float w = r.w / 2; Floor(-w, w, 0, r.l); Pave(w, r.l); Roof(w, 0, r.l, th.wall); foreach (int s in new[] { -1, 1 }) { Wall(s * (w + .5f), 0, r.l, 0, Side, false); if (th.open) Unseen(s * (w + .5f) - .5f, s * (w + .5f) + .5f, 0, 16, 0, r.l); kit.Column(V(s * 4, 0, 4), .55f, th.open ? 5 : 9); kit.Column(V(s * 4, 0, 9.5f), .55f, th.open ? 5 : 9); }
         Wall(.5f, -w - 1, w + 1, 0, th.open ? 6.4f : th.wall, true); Front(r.l - .5f, r.w, 0, th.open ? 6.4f : th.wall); Furnish(r, 2.5f, 12); var g = Stand(L(0, 0, 2), kit.Yaw, "Go back up", r.root); Link(door, g); beacons.Add(new LevelData.Spot { pos = L(0, 0, 8.4f), radius = 3.4f }); Go(0, 0, 5); Go(0, 0, r.l - 1.5f);
     }
     /** The guards of a hall come in waves; the doors stay shut until the last one is dead. */
     void Guards(Room r, int waves, int each, bool hall)
     {
-        Shell(r); float w = r.w / 2; if (hall) foreach (int s in new[] { -1, 1 }) foreach (float z in new[] { 7f, 18 }) kit.Column(V(s * 5.6f, 0, z), .7f, th.open ? 6 : 8); Furnish(r, 3.5f, r.l - 2, hall ? 7 : 8); var a = Bars(r, .5f, 0, true); var b = Bars(r, r.l - .5f, 0, false); var alive = new List<Foe>(); float next = 0; int wave = 0; if (hall && waves > 2) Chest(w - 2, r.l - 2.4f, 215, 1); potions.Add(L(-w + 1.6f, 0, r.l - 1.8f)); var frame = (kit.o, kit.q);
+        Shell(r); float w = r.w / 2; if (hall) foreach (int s in new[] { -1, 1 }) foreach (float z in new[] { 7f, 18 }) kit.Column(V(s * 5.6f, 0, z), .7f, th.open ? 6 : 9); Furnish(r, 3.5f, r.l - 2, hall ? 7 : 8); var a = Bars(r, .5f, 0, true); var b = Bars(r, r.l - .5f, 0, false); var alive = new List<Foe>(); float next = 0; int wave = 0; if (hall && waves > 2) Chest(w - 2, r.l - 2.4f, 215, 1); potions.Add(L(-w + 1.6f, 0, r.l - 1.8f)); var frame = (kit.o, kit.q);
         void Fill()
         {
             bool last = wave == waves - 1; int n = each + (wave > 0 ? 1 : 0) + (Game.heroes.Count - 1); for (int i = 0; i < n; i++)
@@ -119,7 +117,7 @@ public partial class Depths
         const float per = 4.2f; float w = r.w / 2; foreach (int s in new[] { -1, 1 }) { float q = z + (s > 0 ? 2.4f : .8f); kit.Block("dark", V(s * (w - .1f), 1.1f, q), V(.35f, .5f, .5f)); kit.Turn("metal", V(s * (w - .4f), 1.1f, q), 8, Quaternion.Euler(0, 0, s * 90), .32f, 0, .2f, .3f, .12f, .3f); kit.Block("dark", V(0, .015f, q), V(w, .025f, .7f)); } var (o, rot) = (kit.o, kit.q); float puff = 0;
         bool On(int s, float later) { float b = Beat(per, ph + (s > 0 ? .5f : 0) + later / per); return b > .58f && b < .8f; } r.tick += dt =>
         {
-            if (!r.go.activeSelf || !Near(o + rot * V(0, 0, z), 32)) return; bool flick = (puff -= dt) <= 0; if (flick) puff = .05f; var p = Quaternion.Inverse(rot) * (P.pos - o); foreach (int s in new[] { -1, 1 }) { float q = z + (s > 0 ? 2.4f : .8f); if (!On(s, 0)) { if (flick && On(s, .5f)) Fx.Burst("fire", o + rot * V(s * (w - .8f), 1.1f, q), kit.light, .4f, default, 3); continue; } if (flick) Fx.Burst("fire", o + rot * V(s * (w - .8f), 1.1f, q), null, 1.3f, rot * V(-s * 11, 0, 0), 9); if (Mathf.Abs(p.z - q) < .85f && p.y < 1.9f && p.y > -1) { Hit(default, .8f); P.Burn(3); } }
+            if (!r.go.activeSelf || !Near(o + rot * V(0, 0, z), 32)) return; bool flick = (puff -= dt) <= 0; if (flick) puff = .05f; var p = Quaternion.Inverse(rot) * (P.pos - o); foreach (int s in new[] { -1, 1 }) { float q = z + (s > 0 ? 2.4f : .8f); if (!On(s, 0)) { if (flick && On(s, .5f)) Fx.Burst("fire", o + rot * V(s * (w - .8f), 1.1f, q), kit.light, .4f, default, 3); continue; } if (flick) { Fx.Burst("firejet", o + rot * V(s * (w - .8f), 1.1f, q), null, 1, rot * V(-s, 0, 0)); if (U.Chance(.25f)) Fx.Flash(o + rot * V(s * (w - 3), 1.4f, q), kit.light, 26, .22f, 9); } if (Mathf.Abs(p.z - q) < .85f && p.y < 1.9f && p.y > -1) { Hit(default, .8f); P.Burn(3); } }
         };
         return s => !On(-1, s) && !On(1, s);
     }
@@ -203,7 +201,7 @@ public partial class Depths
     /** Three levers: one behind guards, one up on the stones, one on top of a wall. */
     void Levers(Room r)
     {
-        Shell(r); Furnish(r, 3.4f, 9); var d = Bars(r, r.l - .5f, 0, false); float w = r.w / 2; bool[] on = new bool[3]; var arms = new Transform[3]; var glow = new Material[3]; kit.Column(V(-4, 0, 9), .8f, th.open ? 6 : 8); kit.Column(V(4, 0, 9), .8f, th.open ? 6 : 8);
+        Shell(r); Furnish(r, 3.4f, 9); var d = Bars(r, r.l - .5f, 0, false); float w = r.w / 2; bool[] on = new bool[3]; var arms = new Transform[3]; var glow = new Material[3]; kit.Column(V(-4, 0, 9), .8f, th.open ? 6 : 9); kit.Column(V(4, 0, 9), .8f, th.open ? 6 : 9);
         kit.Box("floor", -7.6f, -5.4f, 0, 1.3f, 14, 16.2f); kit.Box("floor", -10.6f, -8.4f, 0, 2.7f, 16, 18.2f); kit.Box("wall", -w, -7, 0, 4, 19.6f, r.l - 1); kit.Box("floor", -w, -7, 3.98f, 4.2f, 19.5f, r.l - 1); // stones to jump up
         kit.Box("wall", 6.5f, w, 0, 6, 16, r.l - 1); kit.Box("floor", 6.4f, w, 5.98f, 6.2f, 15.94f, r.l - 1); foreach (float x in new[] { 7f, 11.4f }) { kit.Block("trim", V(x, 3.1f, 16), V(.2f, 3.1f, .24f)); kit.Block("glow", V(x, 3.1f, 15.74f), V(.05f, 2.7f, .03f)); } for (float a = .5f; a < 6; a += .62f) for (int k = 0; k < 3; k++) kit.Block("trim", V(9.2f + (k - 1) * 1.3f + kit.R(-.4f, .4f), a, 15.9f), V(kit.R(.22f, .42f), .11f, .2f), null, .05f); Game.phys.Climb(new LevelData.Climb { center = L(9.2f, 0, 16), normal = -(kit.q * Vector3.forward), width = 4.2f, height = 6.2f });
         var at = new[] { V(-9.8f, 4.2f, 22), V(9.4f, 6.2f, 21), V(0, 0, 18) }; for (int i = 0; i < 3; i++) { var p = at[i]; kit.Block("trim", p + up * .4f, V(.45f, .4f, .45f)); var t = kit.Thing("lever", p + up * .8f, () => { kit.Block("metal", V(0, .55f, 0), V(.06f, .55f, .06f)); kit.Ball("glow", V(0, 1.15f, 0), .17f); }); arms[i] = t; glow[i] = Glows(t); kit.Lamp(p + V(0, 2, -.8f), 3, 7); int k = i; uses.Add((r, L(p.x, p.y, p.z), "Pull the lever", () => !on[k] && !r.done, () => { Do(Step, r, k); if (r.n == 3) Do(Clear, r); })); }
@@ -248,11 +246,10 @@ public partial class Depths
         const float R = Ring + 1.6f; var c = V(0, 0, Ring + 3); kit.Turn("floor", c + up * -.3f, 48, null, R, 0, R, .3f, 0, .3f); kit.Turn("wall", c, 40, null, R - .1f, -4, R - .1f, -.3f); Game.phys.Add(new Solid { center = L(c.x, -1, c.z), radius = R, half = V(R, 1, R) }); Floor(-2.6f, 2.6f, 0, 3); foreach (float q in new[] { 6f, 11.5f, 15.8f }) kit.Hoop("trim", c + up * .004f, q, .06f, Quaternion.Euler(90, 0, 0), 48); kit.Hoop("glow", c, 13.6f, .025f, Quaternion.Euler(90, 0, 0), 60);
         const int n = 26; for (int i = 0; i < n; i++)
         {
-            float a = Mathf.PI + i * U.Tau / n; var d = V(Mathf.Sin(a), 0, Mathf.Cos(a)); if (i == 0) continue; bool post = i is 1 or n - 1; if (post) kit.Column(c + d * (R + .2f), .8f, th.open ? 6.5f : 9); var p = c + d * (R + .5f); var q = Quaternion.Euler(0, a * Mathf.Rad2Deg, 0); float h = th.open ? .55f : 4.8f, len = R * Mathf.PI / n + .15f; kit.Block("wall", p + up * h, V(len, h, .5f), q); kit.Solid(p + up * h, V(len, h + .2f, .68f), a); if (th.open) kit.Solid(p + up * 8, V(len, 8, .5f), a, "stone", false); // the camera only minds the part that can be seen
-            kit.Block("trim", p + up * h * 2, V(len, .2f, .68f), q);
+            float a = Mathf.PI + i * U.Tau / n; var d = V(Mathf.Sin(a), 0, Mathf.Cos(a)); if (i == 0) continue; bool post = i is 1 or n - 1; if (post) kit.Column(c + d * (R + .2f), .8f, th.open ? 6.5f : 9); var p = c + d * (R + .5f); var q = Quaternion.Euler(0, a * Mathf.Rad2Deg, 0); float h = th.open ? .55f : 4.8f, len = R * Mathf.PI / n + .15f; kit.Block("wall", p + up * h, V(len, h, .5f), q); { var (o0, q0) = (kit.o, kit.q); kit.o = L(p.x, 0, p.z); kit.q = q0 * q; Adorn(0, -len, len, 0, h * 2, true); (kit.o, kit.q) = (o0, q0); } kit.Solid(p + up * h, V(len, h + .2f, .68f), a); if (th.open) kit.Solid(p + up * 8, V(len, 8, .5f), a, "stone", false); // the camera only minds the part that can be seen
             if (post) continue; if (i % 3 == 0) kit.Column(c + d * (R - .5f), .75f, th.open ? 7 : 9); else if (i % 3 == 1) kit.Torch(c + d * (R - 1), 7, 19); else if (kit.Chance(.75f)) kit.Dress(c + d * (R + .1f), a * Mathf.Rad2Deg + 180);
         }
-        if (th.open) { Unseen(-3.6f, -2.6f, 0, 16, 0, 3); Unseen(2.6f, 3.6f, 0, 16, 0, 3); } foreach (int s in new[] { -1, 1 }) Wall(s * 3.1f, 0, 3.4f, 0, th.open ? 1.1f : 6, false); kit.Lamp(c + up * 7, 9, 26);
-        var g = Stand(L(0, 0, c.z + 13), kit.Yaw + Mathf.PI, "Back to the climb", r.root, () => r.done); g.to = door.pos + U.Dir(door.yaw) * 1.6f; g.toYaw = door.yaw; Go(0, 0, 1.6f); Go(0, 0, 6);
+        Crown(c, R, th.open ? 0 : 9.6f); if (th.open) { Unseen(-3.6f, -2.6f, 0, 16, 0, 3); Unseen(2.6f, 3.6f, 0, 16, 0, 3); } foreach (int s in new[] { -1, 1 }) Wall(s * 3.1f, 0, 3.4f, 0, th.open ? 1.1f : 6, false); kit.Lamp(c + up * 7, 11, 28); foreach (int s in new[] { -1, 1 }) kit.Lamp(c + V(s * 11, 4, 3), 6, 16, Second);
+        var g = Stand(L(0, 0, c.z + 13), kit.Yaw + Mathf.PI, "Back to the climb", r.root, () => r.done); g.to = door.pos + U.Dir(door.yaw) * Before; g.toYaw = door.yaw; Go(0, 0, 1.6f); Go(0, 0, 6);
     }
 }

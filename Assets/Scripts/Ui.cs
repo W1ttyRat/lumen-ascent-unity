@@ -131,7 +131,7 @@ public partial class Ui
     }
     /** The pages of the hero's own menu, switched with tabs. */ static readonly string[] Pages = { "Inventory", "Passive skills", "Abilities" };
     /** What one point of each attribute does; the numbers come from Rpg.Derive. */
-    static readonly string[] AttrHelp = { "+0.9 attack for each point.", "+7.5 life and +0.5 armour for each point.", "+4 energy, +0.2 energy per second and 2% stronger abilities for each point.", "+0.6% critical chance, +2.4 stamina, +0.5 stamina per second and +0.4% move speed for each point." };
+    static readonly string[] AttrHelp = { "+0.9 attack for each point.", "+7.5 life and +0.5 armour for each point.", "+4 energy, +0.2 energy per second and 2% stronger abilities for each point. Only the four abilities gain from it: weapon blows depend on attack, and attack also makes the abilities stronger.", "+0.6% critical chance, +2.4 stamina, +0.5 stamina per second and +0.4% move speed for each point." };
     static string StatHelp(int k)
     {
         var g = Game.rpg; var w = Rpg.Weapons[Game.player.kindId]; return k switch
@@ -156,7 +156,7 @@ public partial class Ui
     {
         void Put() { var b = at.worldBound; var p = layer.WorldToLocal(new Vector2(b.xMax + 10, b.yMin)); float w = 340, h = t.resolvedStyle.height, W = layer.resolvedStyle.width, H = layer.resolvedStyle.height; if (p.x + w > W - 8) p.x = layer.WorldToLocal(new Vector2(b.xMin, 0)).x - w - 10; t.style.left = p.x; t.style.top = Mathf.Clamp(p.y, 8, Mathf.Max(8, H - h - 8)); } t.style.left = -999; t.RegisterCallback<GeometryChangedEvent>(_ => Put());
     }
-    static readonly string[] AttrNote = { "Raises attack", "Raises life and armour", "Raises energy and ability power", "Raises criticals, stamina and speed" };
+    static readonly string[] AttrNote = { "Raises attack", "Raises life and armour", "Raises energy and the four abilities", "Raises criticals, stamina and speed" };
     void Inventory(VisualElement s)
     {
         var g = Game.rpg; var f = Frame(s); f.style.width = 1290; f.style.minHeight = 770; Tabs(Head(f, "Hero", true), Pages); var body = El(f, "between"); body.style.alignItems = Align.FlexStart; var left = El(body, "col"); var doll = El(left, "doll"); Doll(doll); VisualElement Slot(string k) { var it = g.Worn(k); if (it != null) return Gear(doll, it, () => { pinned = pinned == it ? null : it; Redo(); }, true); var c = El(doll, "cell"); Ic(c, k == "weapon" ? g.cls.kinds[0] : k, null, "ic ghost"); return c; }

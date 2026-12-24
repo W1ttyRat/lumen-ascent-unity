@@ -3,16 +3,16 @@ using System; using System.Collections.Generic; using UnityEngine;
 public class Kit
 {
     class Buf { public readonly List<Vector3> v = new(), n = new(); public readonly List<Color> c = new(); public readonly List<int> ix = new(); public int Add(Vector3 p, Vector3 no, Color col) { v.Add(p); n.Add(no); c.Add(col); return v.Count - 1; } public void Tri(int i, int j, int k) { bool back = Vector3.Dot(Vector3.Cross(v[j] - v[i], v[k] - v[i]), n[i] + n[j] + n[k]) < 0; ix.Add(i); ix.Add(back ? k : j); ix.Add(back ? j : k); } }
-    readonly PropLibrary lib; readonly int world; readonly System.Random rng; Dictionary<string, Buf> bufs = new(); public Vector3 o; public Quaternion q = Quaternion.identity; public Transform root; public readonly Color light;
+    readonly PropLibrary lib; readonly int world; readonly System.Random rng; Dictionary<string, Buf> bufs = new(); public Vector3 o; public Quaternion q = Quaternion.identity; public float scale = 1; public Transform root; public readonly Color light;
     public Kit(int w, Color c) { world = w; light = c; lib = Resources.Load<PropLibrary>("Kit" + w); rng = new System.Random(w * 77); }
     public float R(float a, float b) => a + (b - a) * (float)rng.NextDouble(); public bool Chance(float p) => rng.NextDouble() < p; public int Pick(int n) => rng.Next(n);
-    public Material Mat(string n) => Array.Find(lib.props, p => p.name == n).material; public Vector3 At(float x, float y, float z) => o + q * new Vector3(x, y, z); public float Yaw => q.eulerAngles.y * Mathf.Deg2Rad;
+    public Material Mat(string n) => Array.Find(lib.props, p => p.name == n).material; public Vector3 At(float x, float y, float z) => o + q * new Vector3(x, y, z) * scale; public float Yaw => q.eulerAngles.y * Mathf.Deg2Rad;
     Buf Of(string m) => bufs.TryGetValue(m, out var b) ? b : bufs[m] = new Buf();
 
     /** A stone with cut edges. */
     public void Block(string m, Vector3 c, Vector3 h, Quaternion? r = null, float b = .07f)
     {
-        var u = Of(m); float s = R(.88f, 1.08f); var col = new Color(s, s, s, 1); var rot = q * (r ?? Quaternion.identity); var at = At(c.x, c.y, c.z); b = Mathf.Min(b, Mathf.Min(h.x, h.y, h.z) * .45f); var id = new int[3, 2, 2, 2];
+        h *= scale; b *= scale; var u = Of(m); float s = R(.88f, 1.08f); var col = new Color(s, s, s, 1); var rot = q * (r ?? Quaternion.identity); var at = At(c.x, c.y, c.z); b = Mathf.Min(b, Mathf.Min(h.x, h.y, h.z) * .45f); var id = new int[3, 2, 2, 2];
         for (int a = 0; a < 3; a++) for (int i = 0; i < 8; i++) { int sa = i & 1, sb = i >> 1 & 1, sc = i >> 2; var p = Vector3.zero; int e = (a + 1) % 3, f = (a + 2) % 3; p[a] = h[a] * (sa * 2 - 1); p[e] = (h[e] - b) * (sb * 2 - 1); p[f] = (h[f] - b) * (sc * 2 - 1); var n = Vector3.zero; n[a] = sa * 2 - 1; id[a, sa, sb, sc] = u.Add(at + rot * p, rot * n, col); }
         for (int a = 0; a < 3; a++) for (int s0 = 0; s0 < 2; s0++) { int A = id[a, s0, 0, 0], B = id[a, s0, 1, 0], C = id[a, s0, 1, 1], D = id[a, s0, 0, 1]; u.Tri(A, B, C); u.Tri(A, C, D); }
         for (int a = 0; a < 3; a++) { int e = (a + 1) % 3; for (int s0 = 0; s0 < 2; s0++) for (int s1 = 0; s1 < 2; s1++) { int A = id[a, s0, s1, 0], B = id[a, s0, s1, 1], C = id[e, s1, 1, s0], D = id[e, s1, 0, s0]; u.Tri(A, B, C); u.Tri(A, C, D); } } // edges: face a at s0 meets face e at s1, along the third axis
@@ -23,7 +23,7 @@ public class Kit
     {
         var u = Of(m); var rot = q * (r ?? Quaternion.identity); var at = At(c.x, c.y, c.z); float s = R(.9f, 1.07f); var col = new Color(s, s, s, 1); for (int j = 0; j + 3 < prof.Length; j += 2)
         {
-            float r0 = prof[j], y0 = prof[j + 1], r1 = prof[j + 2], y1 = prof[j + 3]; var sl = new Vector2(y1 - y0, r0 - r1); if (sl.sqrMagnitude < 1e-8f) continue; sl.Normalize(); int b = u.v.Count; for (int i = 0; i <= n; i++) { var d = U.Dir(i * U.Tau / n); var no = rot * (d * sl.x + Vector3.up * sl.y); u.Add(at + rot * (d * r0 + Vector3.up * y0), no, col); u.Add(at + rot * (d * r1 + Vector3.up * y1), no, col); } for (int i = 0; i < n; i++) { int k = b + i * 2; if (r0 > 1e-4f) u.Tri(k, k + 2, k + 1); if (r1 > 1e-4f) u.Tri(k + 1, k + 2, k + 3); }
+            float r0 = prof[j] * scale, y0 = prof[j + 1] * scale, r1 = prof[j + 2] * scale, y1 = prof[j + 3] * scale; var sl = new Vector2(y1 - y0, r0 - r1); if (sl.sqrMagnitude < 1e-8f) continue; sl.Normalize(); int b = u.v.Count; for (int i = 0; i <= n; i++) { var d = U.Dir(i * U.Tau / n); var no = rot * (d * sl.x + Vector3.up * sl.y); u.Add(at + rot * (d * r0 + Vector3.up * y0), no, col); u.Add(at + rot * (d * r1 + Vector3.up * y1), no, col); } for (int i = 0; i < n; i++) { int k = b + i * 2; if (r0 > 1e-4f) u.Tri(k, k + 2, k + 1); if (r1 > 1e-4f) u.Tri(k + 1, k + 2, k + 3); }
         }
     }
     /** A bar from a to b. */
@@ -35,9 +35,9 @@ public class Kit
     /** A solid stone between two corners. */
     public Solid Box(string m, float x0, float x1, float y0, float y1, float z0, float z1, string surface = "stone") { var c = new Vector3(x0 + x1, y0 + y1, z0 + z1) / 2; var h = new Vector3(x1 - x0, y1 - y0, z1 - z0) / 2; Block(m, c, h); return Solid(c, h, 0, surface); }
     /** Turns what was gathered into objects under parent. */
-    public void Flush(Transform parent, bool own = false)
+    public void Flush(Transform parent, bool own = false, bool shade = true)
     {
-        foreach (var (k, b) in bufs) { if (b.v.Count == 0) continue; var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; m.SetVertices(b.v); m.SetNormals(b.n); m.SetColors(b.c); m.SetTriangles(b.ix, 0); m.RecalculateBounds(); var mat = Mat(k); var r = Fx.New(k, m, own ? new Material(mat) : mat, parent).GetComponent<MeshRenderer>(); r.shadowCastingMode = k is "glow" or "abyss" ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = true; }
+        foreach (var (k, b) in bufs) { if (b.v.Count == 0) continue; var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 }; m.SetVertices(b.v); m.SetNormals(b.n); m.SetColors(b.c); m.SetTriangles(b.ix, 0); m.RecalculateBounds(); var mat = Mat(k); var r = Fx.New(k, m, own ? new Material(mat) : mat, parent).GetComponent<MeshRenderer>(); r.shadowCastingMode = !shade || k is "glow" or "abyss" ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On; r.receiveShadows = true; }
         bufs = new();
     }
     /** Something that moves by itself: built around its own middle, then put at a place in the room. */

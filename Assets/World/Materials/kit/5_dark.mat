@@ -50,7 +50,7 @@ Material:
     m_Ints: []
     m_Floats: []
     m_Colors:
-    - _Color: {r: 0.5, g: 0.42, b: 0.75, a: 1}
+    - _Color: {r: 0.9, g: 0.8, b: 1.25, a: 1}
     - _Emission: {r: 0, g: 0, b: 0, a: 1}
     - _Heat: {r: 0, g: 1, b: 0, a: 1}
     - _Shift: {r: 0, g: 0, b: 0, a: 0}

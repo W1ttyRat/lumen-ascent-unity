@@ -29,7 +29,7 @@ public class Probe : MonoBehaviour
         for (int w = 1; w <= Game.Worlds.Length; w++)
         {
             Game.I.Travel(w); int n = w; yield return Until($"load world {w}", () => Game.level.world == n && Game.state == "playing", 60); Game.input.fake = true; var l = Game.level; yield return Look($"w{w}-start", 2);
-            Game.player.Spawn(l.path[l.path.Length / 2], 1); yield return Look($"w{w}-middle", 2); Game.player.Spawn(l.Gate, U.Yaw(l.bossPos - l.Gate)); yield return new WaitForSeconds(1); for (int i = 0; i < 40; i++) { if (Game.player.alive) Game.player.hp = 9999; yield return new WaitForSeconds(.2f); } yield return Look($"w{w}-boss", 2);
+            Game.player.Spawn(l.path[l.path.Length / 2], 1); yield return Look($"w{w}-middle", 2); Game.player.Spawn(l.Gate, U.Yaw(l.bossPos - l.Gate)); yield return new WaitForSeconds(1); for (int i = 0; i < 40; i++) { if (Game.player.alive) Game.player.hp = 9999; yield return new WaitForSeconds(.2f); } yield return Look($"w{w}-boss", 2); if (Game.depths is { } D) { foreach (var r in new[] { D.rooms[1], D.rooms[^1] }) { var f = U.Dir(r.d * Mathf.PI / 2); Game.player.Spawn(r.o + f * 3.4f, U.Yaw(f)); Game.player.hp = 9999; yield return Look($"w{w}-under{r.id}", 2); } }
         }
     }
     /** The shop at many window sizes and in several worlds: letters must keep their size. */

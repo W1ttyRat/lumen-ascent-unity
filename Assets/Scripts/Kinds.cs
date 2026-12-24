@@ -37,16 +37,16 @@ public partial class Foes
         Kinds["tome"] = new() { name = "Hungry Grimoire", growl = "growl_imp", death = "enemy_death_small", fx = "magic", hover = .5f, walk = 1.9f, run = 5.8f, sight = 24, poise = 22, circle = 5, circleSpeed = .8f, coolA = .7f, coolB = 1.5f, color = U.Hex(0x8a6aff), attacks = new[] { Melee("bite", "attack1", .8f, 1.8f, 95, .95f, 5, 3), Dyed(Shot("curse", 1.4f, "fireball", 13, .65f, 4, 17, 1, 4), 0x9a3cff, "void", 2) } };
         Kinds["golem"] = new() { name = "Rune Golem", elite = true, loot = "elite", flesh = "stone", growl = "growl_brute", death = "enemy_death_big", walk = 1.2f, run = 3.7f, sight = 19, poise = 150, circle = 4.6f, coolA = 1, coolB = 1.8f, color = U.Hex(0x8a8aff), attacks = new[] { Melee("fist", "attack1", 1.25f, 3, 130, 1.1f, 3, 3, 8), With(Slam("hammer", "slam", 1.65f, 2.2f, 3.3f, 1.6f, 4), a => { a.w = 2; a.knock = 10; }), Charge("boulder", 1.6f, 6, 14, 11, 1.3f, 12, 7, true), Dyed(Many(Shot("runes", 1.7f, "fireball", 15, .6f, 5, 17, 1, 8), 5, .8f), 0x8a8aff) } };
         // the bosses
-        Kinds["scorpion"] = Boss("Sahkra, the Dune Empress", "stone", "growl_hound", "stone", 3.6f, 8.2f, .8f, .84f, 300, .72f, .4f, 0xffb030, 0xff5a1a);
-        Kinds["nyxar"] = Boss("Nyxar, the Hollow Star", "spirit", "growl_wraith", "magic", 5.4f, 9.2f, .7f, .8f, 305, .72f, .4f, 0xa45cff, 0xff4ad0);
+        Kinds["scorpion"] = Boss("Sahkra, the Dune Empress", "stone", "growl_hound", "stone", 3.6f, 8.2f, .8f, .84f, 300, .72f, .39f, 0xffb030, 0xff5a1a);
+        Kinds["nyxar"] = Boss("Nyxar, the Hollow Star", "spirit", "growl_wraith", "magic", 5.4f, 9.2f, .7f, .8f, 305, .72f, .39f, 0xa45cff, 0xff4ad0);
         Kinds["nestling"] = new() { name = "Hatchling", model = "spiderling", scale = .7f, growl = "enemy_attack", death = "enemy_death_small", walk = 2, run = 6.4f, sight = 22, poise = 12, circle = 4, circleSpeed = .8f, coolA = .6f, coolB = 1.5f, color = U.Hex(0xff4a50), attacks = Kinds["spiderling"].attacks };
-        Kinds["broodmother"] = Boss("Ysmera, the Broodmother", "stone", "growl_wraith", "dust", 4.2f, 8.8f, .6f, .79f, 310, .72f, .4f, 0xff3a48, 0xff2a3c); Kinds["broodmother"].adds = "spiderling";
-        Kinds["kitsune"] = Boss("Tamazusa, the Nine-Tailed", "flesh", "growl_wolf", "magic", 5.6f, 10.5f, .5f, .78f, 320, .72f, .4f, 0x4ab8ff, 0x2a9aff); Kinds["kitsune"].adds = "fox"; Kinds["kitsune"].beast = true;
-        Kinds["medusa"] = Boss("Euryale, the Gorgon Queen", "flesh", "growl_wraith", "stone", 5, 9, .45f, .77f, 330, .72f, .4f, 0x9dff4a, 0x8aff2a); Kinds["medusa"].adds = "viper";
-        Kinds["archmage"] = Boss("Veyra, the Drowned Archmage", "flesh", "growl_wraith", "magic", 5.2f, 9, .4f, .76f, 340, .72f, .4f, 0x8a8aff, 0xb08aff);
+        Kinds["broodmother"] = Boss("Ysmera, the Broodmother", "stone", "growl_wraith", "dust", 4.2f, 8.8f, .6f, .79f, 310, .72f, .39f, 0xff3a48, 0xff2a3c); Kinds["broodmother"].adds = "spiderling";
+        Kinds["kitsune"] = Boss("Tamazusa, the Nine-Tailed", "flesh", "growl_wolf", "magic", 5.6f, 10.5f, .5f, .78f, 320, .72f, .39f, 0x4ab8ff, 0x2a9aff); Kinds["kitsune"].adds = "fox"; Kinds["kitsune"].beast = true;
+        Kinds["medusa"] = Boss("Euryale, the Gorgon Queen", "flesh", "growl_wraith", "stone", 5, 9, .45f, .77f, 330, .72f, .39f, 0x9dff4a, 0x8aff2a); Kinds["medusa"].adds = "viper";
+        Kinds["archmage"] = Boss("Veyra, the Drowned Archmage", "flesh", "growl_wraith", "magic", 5.2f, 9, .4f, .76f, 340, .72f, .39f, 0x8a8aff, 0xb08aff);
         // the dragon and the hydra do not live to see their last phase: at the last threshold the heir takes over
-        Kinds["dragon"] = Boss("Vharoth, the Last Dragon", "stone", "growl_brute", "fire", 5, 9.5f, .35f, .75f, 360, .7f, .35f, 0xff5a1a, 0xff3a10); Kinds["dragon"].heir = "hydra"; Kinds["dragon"].girth = 2.1f;
-        Kinds["hydra"] = Boss("Ouranys, Devourer of Dragons", "stone", "growl_brute", "ice", 5.8f, 10.5f, .3f, .74f, 420, .75f, .45f, 0x2affd8, 0x20e8ff); Kinds["hydra"].heir = "unbound"; Kinds["hydra"].girth = 2.7f;
-        Kinds["unbound"] = Boss("Ouranys Unbound", "stone", "growl_brute", "fire", 6, 12, .2f, .68f, 480, .68f, .34f, 0xff3a6a, 0xff2a50); Kinds["unbound"].girth = 2.6f; MiniKinds();
+        Kinds["dragon"] = Boss("Vharoth, the Last Dragon", "stone", "growl_brute", "fire", 5, 9.5f, .35f, .75f, 360, .72f, .39f, 0xff5a1a, 0xff3a10); Kinds["dragon"].heir = "hydra"; Kinds["dragon"].girth = 2.1f;
+        Kinds["hydra"] = Boss("Ouranys, Devourer of Dragons", "stone", "growl_brute", "ice", 5.8f, 10.5f, .3f, .74f, 420, .72f, .39f, 0x2affd8, 0x20e8ff); Kinds["hydra"].heir = "unbound"; Kinds["hydra"].girth = 2.7f;
+        Kinds["unbound"] = Boss("Ouranys Unbound", "stone", "growl_brute", "fire", 6, 12, .2f, .68f, 480, .72f, .39f, 0xff3a6a, 0xff2a50); Kinds["unbound"].girth = 2.6f; MiniKinds();
     }
 }

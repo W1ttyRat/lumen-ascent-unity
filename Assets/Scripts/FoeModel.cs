@@ -42,7 +42,7 @@ public class FoeModel
         if (Winged) Fly(dt); float g = 1; upper = 0;
         if (act != null)
         {
-            t += dt / dur; since += dt; float inT = Mathf.Min(.14f, dur * .2f), k = Mathf.Clamp01(t); upper = hold ? 1 : 1 - U.Smooth(.86f, 1, k); float legs = act.full > 0 || hold ? upper : upper * (1 - U.Smooth(.3f, 1.2f, speed)), fade = U.Smooth(0, inT, since); rig.Sample(act, k, Q, false);
+            t += dt / dur; since += dt; float inT = Mathf.Min(.14f, dur * .2f), k = Mathf.Clamp01(t); upper = hold ? 1 : 1 - U.Smooth(.86f, 1, k); bool runs = name == "charge" && speed > 2; if (runs) upper *= .6f; float legs = (act.full > 0 || hold) && !runs ? upper : upper * (1 - U.Smooth(.3f, 1.2f, speed)), fade = U.Smooth(0, inT, since); rig.Sample(act, k, Q, false);
             rig.Mix(P, Q, legs, upper, legs, 1 - air); if (fade < 1) rig.Mix(P, prev, (1 - fade)); if (act.glow is { Length: > 1 }) { float f = k * (act.glow.Length - 1); int i = Mathf.Min((int)f, act.glow.Length - 2); g = Mathf.Lerp(act.glow[i], act.glow[i + 1], f - i); } if (t >= 1 && !hold) act = null;
         }
         rig.Apply(P); if (rig.go.activeInHierarchy) motion.Apply(dt, act != null ? name : null, Mathf.Clamp01(t), hold, .1f); flash = Mathf.Max(0, flash - dt * 6); glow = U.Damp(glow, g, 18, dt); foreach (var m in mats) { m.SetFloat("_Flash", flash * flash); m.SetFloat("_GlowK", glow * (1 + .45f * rage)); } if (fury) { rage = Mathf.MoveTowards(rage, rageTo, dt * 1.2f); surge = Mathf.Max(0, surge - dt * .4f); fury.SetFloat("_K", Mathf.Min(1, rage) * (.8f + .2f * Mathf.Sin(time * 2.4f) + .7f * surge) * (1 - gone)); fury.SetFloat("_Cracks", Mathf.Clamp01(rage - 1)); }

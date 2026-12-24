@@ -3,13 +3,14 @@ using UnityEngine;
 public class Rig
 {
     public readonly RigData data; public readonly GameObject go; public readonly Transform root; public readonly Transform[] bones; public readonly Transform muzzle; readonly int n; readonly byte[] region; readonly bool[] flies; // region: 0 hips, 1 upper body, 2 legs; flies: wings and paws, which keep their beat in the air whatever the rest does
+    static readonly System.Text.RegularExpressions.Regex Leg = new("^((l[abc][0-9]|[fh][abc]|hum|rad|met|paw)[LR]|b[a-g])$"); // legs of the hounds, the crawlers and the wolves, and the body of the Hundredfold
     public Rig(string asset, string name)
     {
         data = Resources.Load<RigData>(asset); go = new GameObject(name); root = go.transform; n = data.bones.Length; bones = new Transform[n]; region = new byte[n]; flies = System.Array.ConvertAll(data.bones, b => b.Length > 2 && b[^1] is 'L' or 'R' && (b.StartsWith("wa") || b.StartsWith("wb") || b.StartsWith("wc") || b.StartsWith("wf") || b.Length == 3 && b[0] is 'f' or 'h' && b[1] is 'a' or 'b' or 'c')); bool frost = System.Array.IndexOf(data.bones, "hips") >= 0 && System.Array.IndexOf(data.bones, "root") == 0; // the rigs of world 2 call shoulders "sh"
         for (int i = 0; i < n; i++) bones[i] = new GameObject(data.bones[i]).transform;
         for (int i = 0; i < n; i++)
         {
-            int p = data.parents[i]; bones[i].SetParent(p < 0 ? root : bones[p], false); string b = data.bones[i]; region[i] = frost ? b is "root" or "hips" ? (byte)0 : p >= 0 && region[p] == 2 || b.StartsWith("hp") || b.StartsWith("fem") || b.StartsWith("kl") || b.StartsWith("kb") || b.StartsWith("rb") ? (byte)2 : (byte)1 : b is "body" or "hips" or "pelvis" ? (byte)0 : p >= 0 && region[p] == 2 || b.StartsWith("th") || b.StartsWith("sh") && !b.StartsWith("sho") || b.StartsWith("ft") || b.StartsWith("tas") || b.StartsWith("kn") || b.StartsWith("tab") || b.StartsWith("sk") ? (byte)2 : (byte)1;
+            int p = data.parents[i]; bones[i].SetParent(p < 0 ? root : bones[p], false); string b = data.bones[i]; region[i] = Leg.IsMatch(b) ? (byte)2 : frost ? b is "root" or "hips" ? (byte)0 : p >= 0 && region[p] == 2 || b.StartsWith("hp") || b.StartsWith("fem") || b.StartsWith("kl") || b.StartsWith("kb") || b.StartsWith("rb") ? (byte)2 : (byte)1 : b is "body" or "hips" or "pelvis" ? (byte)0 : p >= 0 && region[p] == 2 || b.StartsWith("th") || b.StartsWith("sh") && !b.StartsWith("sho") || b.StartsWith("ft") || b.StartsWith("tas") || b.StartsWith("kn") || b.StartsWith("tab") || b.StartsWith("sk") ? (byte)2 : (byte)1;
         }
         muzzle = new GameObject("muzzle").transform; muzzle.SetParent(Bone(data.muzzleBone), false); muzzle.localPosition = data.muzzle;
     }
